@@ -44,11 +44,14 @@ export function initPwa(onChange: () => void): void {
     onChange();
   });
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    window.addEventListener('load', () => {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    // Registreres med en gang hvis siden allerede er lastet – ellers ved 'load'.
+    const register = (): void => {
       navigator.serviceWorker.register('/sw.js').catch(() => {
         /* appen virker fortsatt uten service worker */
       });
-    });
+    };
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register, { once: true });
   }
 }
