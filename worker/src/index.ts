@@ -26,7 +26,12 @@ interface CategorizeItem {
   amt?: number;
 }
 
-const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+// Prøves i rekkefølge: modellkatalogen i Workers AI endrer seg, så en utgått modell skal ikke stoppe alt.
+const AI_MODELS = [
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  '@cf/meta/llama-3.1-8b-instruct-fast',
+];
 const MAX_ITEMS = 40;
 const MAX_CATEGORIES = 30;
 
@@ -87,19 +92,29 @@ async function categorize(req: Request, env: Env, cors: Record<string, string>):
       role: 'system',
       content:
         'Du kategoriserer norske banktransaksjoner. Svar kun med JSON: et objekt der nøkkelen er nummeret på transaksjonen og verdien er nøyaktig én av kategoriene. ' +
-        'Bruk "Ukjent" hvis du ikke er rimelig sikker. Negative beløp er utgifter, positive er inntekter.',
+        'Bruk navnet på butikken/firmaet og hva slags virksomhet det er (f.eks. hotell = reise/fritid, frisør = personlig pleie, blomster = gaver/fritid). ' +
+        'Velg "Ukjent" heller enn å gjette: hvis ingen kategori passer godt, eller du ikke vet hva firmaet driver med, skal svaret være "Ukjent". ' +
+        'Negative beløp er utgifter, positive er inntekter.',
     },
     { role: 'user', content: `Kategorier: ${categories.join(', ')}, Ukjent\n\nTransaksjoner (butikk | betalingstype | beløp):\n${list}\n\nSvar med JSON, f.eks. {"1": "${categories[0]}", "2": "Ukjent"}` },
   ];
 
   let text = '';
-  try {
-    const out = (await env.AI.run(AI_MODEL as keyof AiModels, { messages, max_tokens: 1200, temperature: 0 } as never)) as { response?: unknown };
-    text = typeof out.response === 'string' ? out.response : JSON.stringify(out.response ?? '');
-  } catch (e) {
-    const msg = String(e);
-    return json({ error: /limit|quota|neuron/i.test(msg) ? 'quota' : 'ai_error' }, /limit|quota|neuron/i.test(msg) ? 429 : 502, cors);
+  let model = '';
+  const errors: string[] = [];
+  for (const m of AI_MODELS) {
+    try {
+      const out = (await env.AI.run(m as keyof AiModels, { messages, max_tokens: 1200, temperature: 0 } as never)) as { response?: unknown };
+      text = typeof out.response === 'string' ? out.response : JSON.stringify(out.response ?? '');
+      model = m;
+      break;
+    } catch (e) {
+      const msg = String(e).slice(0, 200);
+      if (/limit|quota|neuron/i.test(msg)) return json({ error: 'quota', detail: msg }, 429, cors);
+      errors.push(`${m}: ${msg}`);
+    }
   }
+  if (!model) return json({ error: 'ai_error', detail: errors }, 502, cors);
 
   // Modellen svarer av og til med litt tekst rundt JSON-en, så den plukkes ut
   let parsed: Record<string, unknown> = {};
@@ -117,7 +132,7 @@ async function categorize(req: Request, env: Env, cors: Record<string, string>):
     const hit = categories.find((c) => c.toLowerCase() === v.toLowerCase());
     if (hit) results[it.k] = hit;
   });
-  return json({ results, model: AI_MODEL }, 200, cors);
+  return json({ results, model }, 200, cors);
 }
 
 async function handle(req: Request, env: Env, cors: Record<string, string>): Promise<Response> {
