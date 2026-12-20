@@ -78,8 +78,9 @@ function dt(d){var p=String(d||'').split('-');return p.length===3?p[2]+'.'+p[1]+
 function sgn(n){return n>0?'pos-t':n<0?'neg-t':''}
 function get(p){return p.split('.').reduce(function(o,k){return o==null?o:o[k]},S)}
 function set(p,v){var ks=p.split('.'),o=S;for(var i=0;i<ks.length-1;i++){if(o[ks[i]]==null)o[ks[i]]={};o=o[ks[i]]}o[ks[ks.length-1]]=v}
-function fi(v){if(v==null||v==='')return '';var n=+v;return isFinite(n)&&Math.abs(n)>=10000?n.toLocaleString('nb-NO',{maximumFractionDigits:2}):String(v).replace('.',',')}
-function inp(p,cls,txt){var v=get(p);return '<input type="text" '+(txt?'':'inputmode="decimal" ')+'id="f-'+p.replace(/\./g,'-')+'" class="'+(cls||'')+'" data-p="'+p+'"'+(txt?' data-t="s"':'')+' value="'+esc(v==null?'':(txt?v:fi(v)))+'">'}
+var NOF=/goal\.(born|age|ret|growth|infl|tax)$|cats\.\d+\.p$/;
+function fi(v){if(v==null||v==='')return '';var n=+v;return isFinite(n)&&Math.abs(n)>=1000?n.toLocaleString('nb-NO',{maximumFractionDigits:2}):String(v).replace('.',',')}
+function inp(p,cls,txt){var v=get(p);return '<input type="text" '+(txt?'':'inputmode="decimal" ')+'id="f-'+p.replace(/\./g,'-')+'" class="'+(cls||'')+'" data-p="'+p+'"'+(txt?' data-t="s"':'')+' value="'+esc(v==null?'':(txt?v:(NOF.test(p)?String(v).replace('.',','):fi(v))))+'">'}
 function field(label,p,hint,unit){return '<div class="field"><label for="f-'+p.replace(/\./g,'-')+'">'+label+(hint?'<small>'+hint+'</small>':'')+'</label><span>'+inp(p)+(unit?' <span class="muted">'+unit+'</span>':'')+'</span></div>'}
 
 function portfolio(){
@@ -331,6 +332,7 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-act]
   if(a==='addsave'){var d=new Date();d.setMonth(d.getMonth()+12);S.saves.push({n:'Nytt sparemål',t:0,h:0,d:d.toISOString().slice(0,7)})}
   if(a==='delsave')S.saves.splice(+b.dataset.i,1);
   touch();render()});
+document.addEventListener('input',function(e){var el=e.target;if(!el||el.getAttribute('inputmode')!=='decimal'||!el.dataset.p||NOF.test(el.dataset.p))return;var v=el.value,pos=el.selectionStart==null?v.length:el.selectionStart,before=v.slice(0,pos).replace(/[^\d,.\-]/g,'').length,neg=/^\s*-/.test(v),t=v.replace(/[^\d,.]/g,'').replace(/\./g,','),k=t.indexOf(','),ip=k<0?t:t.slice(0,k),dp=k<0?'':','+t.slice(k+1).replace(/,/g,'');ip=ip.replace(/^0+(?=\d)/,'');var out=(neg?'-':'')+ip.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')+dp;if(out===v)return;el.value=out;var c=0,i=0;while(i<out.length&&c<before){if(/[\d,\-]/.test(out[i]))c++;i++}try{el.setSelectionRange(i,i)}catch(x){}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target&&e.target.id==='stock-q'){e.preventDefault();findStock()}});
 window.addEventListener('hashchange',function(){render();window.scrollTo(0,0)});
 function importBak(f){if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(!d||typeof d!=='object'||!d.budget||!d.goal)throw 0;S=d;norm();touch();bakMsg='Dataene er gjenopprettet fra '+f.name+'.'}catch(e){bakMsg='Filen er ikke en gyldig sikkerhetskopi fra denne siden.'}render()};r.readAsText(f)}
