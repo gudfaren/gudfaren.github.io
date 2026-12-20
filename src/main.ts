@@ -208,7 +208,10 @@ ${wiz !== null ? wizard({ step: wiz, s: S, csvMsg, bankMsg, syncMsg: st.message,
   document.documentElement.classList.toggle('wz-open', wiz !== null);
   if (wiz !== null && wizFocus) {
     wizFocus = false;
-    const first = document.querySelector<HTMLElement>('.wz-body input[data-p], .wz-body [data-act="wzNext"]');
+    // På mobil får overskriften fokus, så tastaturet ikke spretter opp av seg selv for hvert steg
+    const first = isTouch
+      ? document.querySelector<HTMLElement>('#wz-title')
+      : document.querySelector<HTMLElement>('.wz-body input[data-p], .wz-body [data-act="wzNext"]');
     first?.focus({ preventScroll: true });
     document.querySelector('.wz-body')?.scrollTo(0, 0);
   }
@@ -545,6 +548,47 @@ async function importCsv(el: HTMLInputElement): Promise<void> {
 document.addEventListener('change', onChange);
 document.addEventListener('input', onInput);
 // Markerer innholdet når et tallfelt får fokus, så man kan skrive over det direkte (også på mobil)
+/* ---------- Tastatur på mobil ---------- */
+
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
+/**
+ * Holder veiviseren over tastaturet. iOS Safari krymper bare det synlige området (visualViewport)
+ * når tastaturet kommer opp, så faste elementer nederst blir liggende bak tastaturet.
+ * Høyden på tastaturet og det synlige området legges i CSS-variabler som veiviseren bruker.
+ */
+function syncViewport(): void {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  const st = document.documentElement.style;
+  st.setProperty('--kb', `${kb}px`);
+  st.setProperty('--vvh', `${Math.round(vv.height)}px`);
+  document.documentElement.classList.toggle('kb-open', kb > 80);
+  if (kb > 80) revealFocused();
+}
+
+/** Ruller feltet du skriver i fram i veiviseren, over knappene nederst. */
+function revealFocused(): void {
+  const el = document.activeElement as HTMLElement | null;
+  const body = el?.closest('.wz-body');
+  if (!el || !body || !(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return;
+  const nav = body.querySelector<HTMLElement>('.wz-nav');
+  const b = body.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const bottom = b.bottom - (nav?.offsetHeight ?? 0) - 12;
+  if (r.bottom > bottom) body.scrollBy({ top: r.bottom - bottom, behavior: 'smooth' });
+  else if (r.top < b.top + 12) body.scrollBy({ top: r.top - b.top - 12, behavior: 'smooth' });
+}
+
+window.visualViewport?.addEventListener('resize', syncViewport);
+window.visualViewport?.addEventListener('scroll', syncViewport);
+syncViewport();
+
+document.addEventListener('focusin', (e) => {
+  if ((e.target as HTMLElement).closest?.('.wz-body')) setTimeout(revealFocused, 320);
+});
+
 document.addEventListener('focusin', (e) => {
   const el = e.target as HTMLInputElement;
   if (el instanceof HTMLInputElement && el.getAttribute('inputmode') === 'decimal' && el.value) {
@@ -568,6 +612,16 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter' && el.id === 'sync-code') {
     e.preventDefault();
     document.querySelector<HTMLButtonElement>('[data-act="syncJoin"]')?.click();
+  } else if (e.key === 'Enter' && el instanceof HTMLInputElement && el.dataset.p && el.closest('.wz-body')) {
+    // I veiviseren går Enter («Neste» på tastaturet) til neste felt, og fra siste felt videre til neste steg
+    e.preventDefault();
+    const fields = [...document.querySelectorAll<HTMLInputElement>('.wz-body input[data-p]')];
+    const next = fields[fields.indexOf(el) + 1];
+    if (next) next.focus();
+    else {
+      el.blur();
+      document.querySelector<HTMLButtonElement>('[data-act="wzNext"]')?.click();
+    }
   } else if (e.key === 'Enter' && el instanceof HTMLInputElement && el.dataset.p) {
     el.blur();
   }

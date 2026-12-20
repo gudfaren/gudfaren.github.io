@@ -25,7 +25,7 @@ function nav(step: number, next = 'Neste'): string {
 
 function welcome(c: WizardContext): string {
   return `<p class="wz-kicker">Velkommen</p>
-<h2 id="wz-title">Få oversikt over økonomien din</h2>
+<h2 id="wz-title" tabindex="-1">Få oversikt over økonomien din</h2>
 <p class="wz-lead">Min økonomi samler budsjett, forbruk fra nettbanken, fondene på Nordnet, formue og sparemål på ett sted. Det tar et par minutter å komme i gang.</p>
 <ul class="wz-list">
   <li><b>Budsjett og forbruk</b> – se hva pengene faktisk går til, rett fra Nordea-fila</li>
@@ -44,7 +44,7 @@ ${nav(0, 'Kom i gang')}
 function income(c: WizardContext): string {
   const b = c.s.budget;
   return `<p class="wz-kicker">Steg 1 av 4 · Inntekt</p>
-<h2 id="wz-title">Hva kommer inn hver måned?</h2>
+<h2 id="wz-title" tabindex="-1">Hva kommer inn hver måned?</h2>
 <p class="wz-lead">Brukes til budsjettet. Skriv det du får utbetalt etter skatt. Du kan endre alt senere under Budsjett.</p>
 <div class="wz-fields">
   ${field('Netto lønn', 'budget.netto', b.netto, 'Utbetalt etter skatt', 'kr / mnd')}
@@ -58,7 +58,7 @@ ${nav(1)}`;
 function goals(c: WizardContext): string {
   const g = c.s.goal;
   return `<p class="wz-kicker">Steg 2 av 4 · Mål</p>
-<h2 id="wz-title">Hva sparer du mot?</h2>
+<h2 id="wz-title" tabindex="-1">Hva sparer du mot?</h2>
 <p class="wz-lead">Et langsiktig mål, for eksempel en sum på fondskontoen når du blir en viss alder. Siden regner ut hva du må spare per måned.</p>
 <div class="wz-fields">
   ${field('Fødselsår', 'goal.born', g.born)}
@@ -73,7 +73,7 @@ function wealth(c: WizardContext): string {
   const at = (k: 'assets' | 'debts', i: number, label: string, hint = ''): string =>
     w[k][i] ? field(label, `worth.${k}.${i}.v`, w[k][i]!.v, hint, 'kr') : '';
   return `<p class="wz-kicker">Steg 3 av 4 · Formue</p>
-<h2 id="wz-title">Hva har du, og hva skylder du?</h2>
+<h2 id="wz-title" tabindex="-1">Hva har du, og hva skylder du?</h2>
 <p class="wz-lead">Omtrentlige tall holder. Fond og aksjer på Nordnet kommer i neste steg.</p>
 <div class="wz-fields">
   ${at('assets', 0, 'Brukskonto')}
@@ -89,7 +89,7 @@ function imports(c: WizardContext): string {
   const hasTx = c.s.tx.length > 0;
   const hasBank = c.s.bank.tx.length > 0;
   return `<p class="wz-kicker">Steg 4 av 4 · Importer</p>
-<h2 id="wz-title">Hent tallene fra banken</h2>
+<h2 id="wz-title" tabindex="-1">Hent tallene fra banken</h2>
 <p class="wz-lead">Begge deler er valgfrie, og du kan gjøre det senere. Filene leses bare her i nettleseren.</p>
 <div class="wz-import">
   <div><b>Nordnet</b> <span class="muted sm">fond, aksjer og kontoer</span>
@@ -116,7 +116,7 @@ function done(c: WizardContext): string {
         ? '<li><b>Legg på Hjem-skjermen</b> – trykk Del → «Legg til på Hjem-skjerm» i Safari.</li>'
         : '';
   return `<p class="wz-kicker">Ferdig</p>
-<h2 id="wz-title">Klar!</h2>
+<h2 id="wz-title" tabindex="-1">Klar!</h2>
 <p class="wz-lead">${income > 0 ? `Budsjettet er satt opp ut fra ${kr(income)} i månedlig inntekt. ` : ''}Under Oversikt ser du det viktigste samlet. Alt kan endres når som helst.</p>
 <ul class="wz-list">
   ${installTip}
@@ -133,6 +133,6 @@ export function wizard(c: WizardContext): string {
   return `<div class="wz-back" data-act="wzBackdrop"></div>
 <div class="wz" role="dialog" aria-modal="true" aria-labelledby="wz-title">
   <div class="wz-top">${dots(step)}<button class="x" data-act="wzClose" aria-label="Lukk veiviseren">×</button></div>
-  <div class="wz-body">${STEPS[step]!(c)}</div>
+  <div class="wz-body">${STEPS[step]!(c).replace(/<input (?=[^>]*data-p=)/g, '<input enterkeyhint="next" ')}</div>
 </div>`;
 }

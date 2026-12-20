@@ -339,3 +339,13 @@ button.link { background: none; border: 0; padding: 0; min-height: 0; color: var
 }
 @keyframes wz-up { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wz, .wz-back { animation: none; } }
+
+/* Veiviseren over tastaturet (iOS krymper bare det synlige området, se syncViewport i main.ts) */
+@media (max-width: 640px) {
+  .wz { bottom: var(--kb, 0px); max-height: calc(var(--vvh, 100dvh) - env(safe-area-inset-top) - 12px); transition: bottom .25s ease, max-height .25s ease; }
+  html.kb-open .wz { padding-bottom: 0; border-radius: 18px 18px 0 0; }
+  html.kb-open .wz-back { bottom: var(--kb, 0px); }
+  html.kb-open .wz-lead { display: none; }
+  html.kb-open .wz-nav { bottom: -20px; padding-bottom: 8px; }
+  .wz-body { overscroll-behavior: contain; scroll-padding-bottom: 96px; }
+}
