@@ -7,12 +7,28 @@
  *   GET    /v1/vault/:id   → { blob, updated } eller 404
  *   PUT    /v1/vault/:id   { blob, updated } → { updated }, eller 409 med nyere versjon
  *   DELETE /v1/vault/:id   → 204
+ *   POST   /v1/categorize  { categories, items } → { results: { [key]: kategori } }
+ *
+ * Kategoriseringen bruker Cloudflare Workers AI. Den får bare butikknavn,
+ * betalingstype og et typisk beløp, og ingenting av det lagres.
  */
 
 export interface Env {
   DB: D1Database;
+  AI?: Ai;
   ALLOWED_ORIGINS?: string;
 }
+
+interface CategorizeItem {
+  k: string;
+  t: string;
+  type?: string;
+  amt?: number;
+}
+
+const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const MAX_ITEMS = 40;
+const MAX_CATEGORIES = 30;
 
 interface VaultRow {
   blob: string;
@@ -31,7 +47,7 @@ function corsHeaders(req: Request, env: Env): Record<string, string> {
   const allow = allowed.includes(origin) ? origin : allowed[0]!;
   return {
     'access-control-allow-origin': allow,
-    'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
+    'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
     'access-control-allow-headers': 'content-type',
     'access-control-max-age': '86400',
     vary: 'origin',
@@ -49,9 +65,67 @@ async function read(env: Env, id: string): Promise<VaultRow | null> {
   return env.DB.prepare('SELECT blob, updated FROM vaults WHERE id = ?1').bind(id).first<VaultRow>();
 }
 
+const clean = (v: unknown, max: number): string => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, max).trim();
+
+async function categorize(req: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  if (!env.AI) return json({ error: 'ai_unavailable' }, 503, cors);
+  let body: { categories?: unknown; items?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'invalid_json' }, 400, cors);
+  }
+  const categories = Array.isArray(body.categories) ? body.categories.map((c) => clean(c, 40)).filter(Boolean).slice(0, MAX_CATEGORIES) : [];
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, MAX_ITEMS).map(
+    (it: CategorizeItem): CategorizeItem => ({ k: clean(it?.k, 80), t: clean(it?.t, 80), type: clean(it?.type, 40), amt: Number(it?.amt) || 0 }),
+  );
+  if (!categories.length || !items.length) return json({ error: 'invalid_body' }, 400, cors);
+
+  const list = items.map((it, i) => `${i + 1}. ${it.t} | ${it.type} | ${Math.round(it.amt ?? 0)} kr`).join('\n');
+  const messages = [
+    {
+      role: 'system',
+      content:
+        'Du kategoriserer norske banktransaksjoner. Svar kun med JSON: et objekt der nøkkelen er nummeret på transaksjonen og verdien er nøyaktig én av kategoriene. ' +
+        'Bruk "Ukjent" hvis du ikke er rimelig sikker. Negative beløp er utgifter, positive er inntekter.',
+    },
+    { role: 'user', content: `Kategorier: ${categories.join(', ')}, Ukjent\n\nTransaksjoner (butikk | betalingstype | beløp):\n${list}\n\nSvar med JSON, f.eks. {"1": "${categories[0]}", "2": "Ukjent"}` },
+  ];
+
+  let text = '';
+  try {
+    const out = (await env.AI.run(AI_MODEL as keyof AiModels, { messages, max_tokens: 1200, temperature: 0 } as never)) as { response?: unknown };
+    text = typeof out.response === 'string' ? out.response : JSON.stringify(out.response ?? '');
+  } catch (e) {
+    const msg = String(e);
+    return json({ error: /limit|quota|neuron/i.test(msg) ? 'quota' : 'ai_error' }, /limit|quota|neuron/i.test(msg) ? 429 : 502, cors);
+  }
+
+  // Modellen svarer av og til med litt tekst rundt JSON-en, så den plukkes ut
+  let parsed: Record<string, unknown> = {};
+  const match = text.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      parsed = JSON.parse(match[0]);
+    } catch {
+      for (const m of match[0].matchAll(/"?(\d+)"?\s*:\s*"([^"]+)"/g)) parsed[m[1]!] = m[2];
+    }
+  }
+  const results: Record<string, string> = {};
+  items.forEach((it, i) => {
+    const v = String(parsed[String(i + 1)] ?? '').trim();
+    const hit = categories.find((c) => c.toLowerCase() === v.toLowerCase());
+    if (hit) results[it.k] = hit;
+  });
+  return json({ results, model: AI_MODEL }, 200, cors);
+}
+
 async function handle(req: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const url = new URL(req.url);
-  if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true }, 200, cors);
+  if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, ai: !!env.AI }, 200, cors);
+  if (url.pathname === '/v1/categorize') {
+    return req.method === 'POST' ? categorize(req, env, cors) : json({ error: 'method_not_allowed' }, 405, cors);
+  }
 
   const match = ROUTE.exec(url.pathname);
   if (!match) return json({ error: 'not_found' }, 404, cors);

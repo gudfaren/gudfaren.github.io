@@ -100,6 +100,32 @@ export interface HistoryPoint {
 
 export interface UiState {
   allTx?: boolean;
+  /** Valgt måned i Forbruk-fanen, YYYY-MM */
+  spendMonth?: string;
+  allBankTx?: boolean;
+  allHelp?: boolean;
+}
+
+/** Én transaksjon fra en bankeksport (Nordea). */
+export interface BankTx {
+  /** Unik nøkkel brukt til å fjerne duplikater ved ny import */
+  id: string;
+  /** Bokføringsdato, YYYY-MM-DD */
+  d: string;
+  amt: number;
+  /** Mottaker eller avsender slik banken skriver det */
+  title: string;
+  /** Betalingstype, f.eks. «Visa varekjøp/uttak» */
+  type: string;
+  acct: string;
+}
+
+export interface Bank {
+  tx: BankTx[];
+  /** Kategorier du har valgt selv, per mottaker */
+  rules: Record<string, string>;
+  /** Forslag fra AI, per mottaker */
+  ai: Record<string, string>;
 }
 
 export interface State {
@@ -113,6 +139,7 @@ export interface State {
   saves: SavingsGoal[];
   hist: HistoryPoint[];
   worth: Worth;
+  bank: Bank;
 }
 
 export interface PortfolioRow {

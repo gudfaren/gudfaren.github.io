@@ -6,3 +6,6 @@ compatibility_date = "2024-12-01"
 binding = "DB"
 database_name = "minokonomi"
 database_id = "8db7c6e8-4195-4d4e-85ed-1e81351e5fed"
+
+[ai]
+binding = "AI"

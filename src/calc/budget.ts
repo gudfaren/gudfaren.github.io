@@ -39,3 +39,15 @@ export function switchBudgetMode(s: State, mode: 'pct' | 'kr'): void {
   }
   s.budget.mode = mode;
 }
+
+/**
+ * Faktisk forbruk for en post i en måned: tallet du har skrevet inn selv,
+ * ellers summen fra importerte banktransaksjoner.
+ */
+export function actualFor(s: State, month: string, i: number, fromBank: Record<string, number>): { value: number; manual: boolean; bank: number | null } {
+  const manual = s.budget.actual[month]?.[i];
+  const name = s.budget.cats[i]?.n ?? '';
+  const bank = name in fromBank ? Math.round(fromBank[name]!) : null;
+  if (manual != null) return { value: manual, manual: true, bank };
+  return { value: bank ?? 0, manual: false, bank };
+}

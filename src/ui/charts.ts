@@ -1,6 +1,15 @@
 import { kr, mill, monthLabel } from '../format';
 import type { GoalSummary, HistoryPoint } from '../types';
 
+/** Avstand mellom hjelpelinjer som gir 3–6 linjer uansett størrelse på tallene. */
+export function niceStep(range: number): number {
+  if (!(range > 0) || !Number.isFinite(range)) return 1;
+  const raw = range / 5;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+}
+
 /** Prognosekurve for det langsiktige målet. */
 export function goalChart(G: GoalSummary, targetAge: number): string {
   const W = 720, H = 280, L = 46, R = 14, T = 14, B = 28;
@@ -10,7 +19,7 @@ export function goalChart(G: GoalSummary, targetAge: number): string {
   const x = (i: number): number => L + ((W - L - R) * i) / n;
   const y = (v: number): number => T + (H - T - B) * (1 - v / max);
   const path = (k: 'pre' | 'net'): string => rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r[k]).toFixed(1)}`).join(' ');
-  const step = max > 4e7 ? 1e7 : max > 2e7 ? 5e6 : max > 8e6 ? 2.5e6 : max > 3e6 ? 1e6 : max > 1e6 ? 5e5 : max > 4e5 ? 1e5 : 5e4;
+  const step = niceStep(max);
 
   let s = '';
   for (let v = 0; v <= max; v += step) {
@@ -40,9 +49,7 @@ export function historyChart(h: HistoryPoint[]): string {
   const x = (i: number): number => L + ((W - L - R) * i) / n;
   const y = (v: number): number => T + (H - T - B) * (1 - (v - mn) / rg);
 
-  let step = Math.pow(10, Math.floor(Math.log10(rg / 2)));
-  if (rg / step > 8) step *= 2.5;
-  if (rg / step > 8) step *= 2;
+  const step = niceStep(rg);
 
   let s = '';
   for (let v = Math.ceil(mn / step) * step; v <= mx; v += step) {

@@ -52,8 +52,20 @@ ${st.message ? `<p class="note err" role="status">${esc(st.message)}</p>` : ''}
 <p class="actions"><button class="ghost" data-act="syncNow">Synk nå</button><button class="ghost" data-act="syncOff">Slå av på denne enheten</button><button class="ghost danger" data-act="syncDelete">Slett synkdata</button></p></div>`;
 }
 
-export const data: View = ({ sync, dataMsg }) =>
+function installCard(state: 'prompt' | 'ios' | 'installed' | 'none'): string {
+  if (state === 'installed') return '';
+  const body =
+    state === 'prompt'
+      ? '<p class="note">Installer Min økonomi som app. Den får eget ikon, åpner i fullskjerm og virker uten nett.</p><p class="actions"><button data-act="install">Installer appen</button></p>'
+      : state === 'ios'
+        ? '<p class="note">Legg Min økonomi på Hjem-skjermen: trykk på <b>Del</b>-knappen <span aria-hidden="true">⎋</span> nederst i Safari, og velg <b>Legg til på Hjem-skjerm</b>. Da åpner den i fullskjerm som en egen app.</p>'
+        : '<p class="note">Åpne siden i Chrome, Edge eller Safari for å installere den som app. I Chrome finner du «Installer» i adressefeltet eller i menyen.</p>';
+  return `<div class="card"><h3>Installer som app</h3>${body}</div>`;
+}
+
+export const data: View = ({ sync, dataMsg, install }) =>
   `<div class="row"><h2>Data og tips</h2></div>
+${installCard(install)}
 ${syncCard(sync)}
 <div class="card"><h3>Sikkerhetskopi</h3>
 <p class="note">Uten synk ligger alt bare i denne nettleseren. Last ned en sikkerhetskopi innimellom, eller for å flytte dataene uten synk.</p>

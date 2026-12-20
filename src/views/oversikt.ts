@@ -2,7 +2,8 @@ import { date, esc, kr, mill, pc, signClass } from '../format';
 import { goalChart } from '../ui/charts';
 import { kpi, readField } from '../ui/components';
 import type { BudgetSummary, GoalSummary, Portfolio, State } from '../types';
-import { budgetFor } from '../calc/budget';
+import { actualFor, budgetFor } from '../calc/budget';
+import { summarize } from '../bank/categorize';
 import { historyChange } from './formue';
 import type { View } from './context';
 
@@ -29,11 +30,11 @@ export function allocation(P: Portfolio): string {
 }
 
 export function budgetBars(s: State, B: BudgetSummary): string {
-  const act = s.budget.actual[s.budget.month] || {};
+  const fromBank = s.bank.tx.length ? summarize(s, s.budget.month).spent : {};
   return `<div class="bars">${s.budget.cats
     .map((c, i) => {
       const bud = budgetFor(s, c, B.base);
-      const a = act[i] || 0;
+      const a = actualFor(s, s.budget.month, i, fromBank).value;
       const w = bud ? Math.min(100, (a / bud) * 100) : 0;
       return `<div class="brow"><span>${esc(c.n)}</span><span class="t"><i class="${a > bud ? 'over' : ''}" style="width:${w.toFixed(1)}%"></i></span><span class="num muted">${kr(a)} / ${kr(bud)}</span></div>`;
     })

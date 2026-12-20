@@ -1,5 +1,6 @@
 import { esc, kr, pc, signClass } from '../format';
-import { budgetFor } from '../calc/budget';
+import { actualFor, budgetFor } from '../calc/budget';
+import { summarize } from '../bank/categorize';
 import { checkbox, field, ghostButton, kpi, monthInput, numInput, readField, removeButton, segmented, table, td, textInput } from '../ui/components';
 import { budgetBars } from './oversikt';
 import type { View } from './context';
@@ -8,13 +9,15 @@ export const budsjett: View = ({ s, M }) => {
   const B = M.B;
   const bg = s.budget;
   const kroner = bg.mode === 'kr';
-  const act = bg.actual[bg.month] || {};
+  const fromBank = s.bank.tx.length ? summarize(s, bg.month).spent : {};
+  const hasBank = s.bank.tx.some((t) => t.d.startsWith(bg.month));
   let spent = 0;
 
   const rows = bg.cats
     .map((c, i) => {
       const bud = budgetFor(s, c, B.base);
-      const a = act[i] || 0;
+      const actual = actualFor(s, bg.month, i, fromBank);
+      const a = actual.value;
       spent += a;
       const main = kroner
         ? `<span class="fin">${numInput(`budget.cats.${i}.k`, c.k, `Beløp for ${c.n}`)}<span class="unit">kr</span></span>`
@@ -24,7 +27,7 @@ export const budsjett: View = ({ s, M }) => {
   ${td('Post', textInput(`budget.cats.${i}.n`, c.n, 'Navn på post'), 'name-cell')}
   ${td(kroner ? 'Beløp / mnd' : 'Andel', main)}
   ${td(kroner ? 'Andel' : 'Beløp / mnd', derived, 'muted')}
-  ${td('Faktisk', numInput(`budget.actual.${bg.month}.${i}`, act[i], `Faktisk for ${c.n}`, { optional: true }))}
+  ${td('Faktisk', numInput(`budget.actual.${bg.month}.${i}`, actual.manual ? a : null, `Faktisk for ${c.n}`, { optional: true, placeholder: actual.bank != null ? kr(actual.bank).replace(' kr', '') : '0', cls: actual.bank != null && !actual.manual ? 'from-bank' : '' }))}
   ${td('Igjen', kr(bud - a), signClass(bud - a))}
   ${td('Per år', kr(bud * 12))}
   ${td('', removeButton('delcat', i, 'Fjern post'), 'act-cell')}
@@ -54,7 +57,7 @@ export const budsjett: View = ({ s, M }) => {
 <div class="grid g32">
   <div class="card">
     <div class="row"><h3 class="m0">Fordeling</h3>${segmented('bmode', bg.mode, [['pct', 'Prosent'], ['kr', 'Kroner']], 'Budsjetter i')}</div>
-    <div class="row sub"><span class="note">${kroner ? 'Sett et fast beløp per post.' : `Andel av fast inntekt, ${kr(B.base)} / mnd.`}</span><label class="month"><span class="muted sm">Faktisk forbruk for</span>${monthInput('budget.month', bg.month, 'Måned for faktisk forbruk')}</label></div>
+    <div class="row sub"><span class="note">${kroner ? 'Sett et fast beløp per post.' : `Andel av fast inntekt, ${kr(B.base)} / mnd.`}${hasBank ? ' «Faktisk» hentes fra banktransaksjonene under Forbruk.' : ''}</span><label class="month"><span class="muted sm">Faktisk forbruk for</span>${monthInput('budget.month', bg.month, 'Måned for faktisk forbruk')}</label></div>
     ${table(['Post', kroner ? 'Beløp / mnd' : 'Andel', kroner ? 'Andel' : 'Beløp / mnd', 'Faktisk', 'Igjen', 'Per år', ''], rows + sumRow, { stack: true })}
     ${ghostButton('addcat', 'Legg til post')}
   </div>

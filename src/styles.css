@@ -170,6 +170,22 @@ details .tw { margin-top: 8px; }
 .tip .n { font-family: var(--display); font-weight: 700; color: var(--muted); }
 .tip p { margin: 0; max-width: 70ch; }
 
+/* ---------- Forbruk ---------- */
+select {
+  font-family: var(--body); font-size: 13px; font-weight: 600; color: var(--ink); background: var(--soft);
+  border: 1px solid var(--line); border-radius: 10px; padding: 7px 28px 7px 10px; min-height: 36px; max-width: 100%;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.cat { min-width: 190px; }
+.catwrap { display: inline-flex; align-items: center; gap: 8px; }
+.sm-pill { font-size: 10px; padding: 2px 7px; }
+.warn-t { color: var(--accent); }
+input.from-bank::placeholder { color: var(--ink); opacity: .55; }
+.card.help { border: 1px solid var(--accent-soft); }
+
 /* ---------- Synk ---------- */
 .sync .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 18px 0 12px; }
 .sync .divider::before, .sync .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
@@ -219,7 +235,10 @@ details .tw { margin-top: 8px; }
   .brow { grid-template-columns: 1fr auto; row-gap: 4px; }
   .brow .t { grid-column: 1 / -1; grid-row: 2; }
   label.month { width: 100%; justify-content: space-between; }
-  label.month input { width: auto; flex: 0 1 190px; }
+  label.month input, label.month select { width: auto; flex: 0 1 190px; }
+  select { font-size: 16px; min-height: 42px; border-radius: 12px; }
+  select.cat { min-width: 0; width: 100%; }
+  .catwrap { width: 100%; }
   .field > input.name { flex: 1; min-width: 0; }
   .field > .fin input[type='text'] { width: 124px; }
   .code-box code { font-size: 17px; }

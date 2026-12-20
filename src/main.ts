@@ -1,4 +1,8 @@
 import './styles.css';
+import morphdom from 'morphdom';
+import { categorizeWithAI } from './bank/categorize';
+import { mergeBankTx, parseNordeaCsv } from './bank/nordea';
+import { initPwa, installState, promptInstall } from './pwa';
 import { budget, switchBudgetMode } from './calc/budget';
 import { goal } from './calc/goal';
 import { portfolio } from './calc/portfolio';
@@ -6,11 +10,12 @@ import { snapshot, worth } from './calc/worth';
 import { parseNordnetCsv } from './csv';
 import { esc, liveFormat, NO_GROUPING, parseNum } from './format';
 import { clearLocal, defaults, loadLocal, normalize, saveLocal, setPath } from './state';
-import { SyncEngine, type SyncStatus } from './sync';
+import { SYNC_URL, SyncEngine, type SyncStatus } from './sync';
 import type { Model, State } from './types';
 import { budsjett } from './views/budsjett';
 import type { View, ViewContext } from './views/context';
 import { data, syncLabel } from './views/data';
+import { forbruk } from './views/forbruk';
 import { formue } from './views/formue';
 import { maal } from './views/maal';
 import { oversikt } from './views/oversikt';
@@ -22,6 +27,7 @@ const TABS: [string, string, View][] = [
   ['oversikt', 'Oversikt', oversikt],
   ['portefolje', 'Portefølje', portefolje],
   ['budsjett', 'Budsjett', budsjett],
+  ['forbruk', 'Forbruk', forbruk],
   ['maal', 'Mål', maal],
   ['formue', 'Formue', formue],
   ['data', 'Data', data],
@@ -31,6 +37,8 @@ const ALIASES: Record<string, string> = { tips: 'data' };
 let S: State = loadLocal();
 let csvMsg = '';
 let dataMsg = '';
+let bankMsg = '';
+let lastView = '';
 let theme: Theme = 'system';
 
 const root = document.getElementById('root')!;
@@ -101,17 +109,35 @@ function renderStatus(): void {
   if (currentView() === 'data') render();
 }
 
-function render(): void {
-  const active = document.activeElement as HTMLInputElement | null;
-  const focusId = active?.id;
-  const caret = active && 'selectionStart' in active ? active.selectionStart : null;
+let rendering = false;
+let renderAgain = false;
 
+function render(): void {
+  // Fjernes et felt med fokus under omtegning, kan nettleseren sende «change»/«blur»
+  // som ber om en ny omtegning midt i den forrige. Den tas da rett etterpå.
+  if (rendering) {
+    renderAgain = true;
+    return;
+  }
+  rendering = true;
+  try {
+    renderNow();
+  } finally {
+    rendering = false;
+  }
+  if (renderAgain) {
+    renderAgain = false;
+    queueMicrotask(render);
+  }
+}
+
+function renderNow(): void {
   const v = currentView();
-  const ctx: ViewContext = { s: S, M: model(), csvMsg, dataMsg, sync: sync.current };
+  const ctx: ViewContext = { s: S, M: model(), csvMsg, dataMsg, bankMsg, sync: sync.current, install: installState() };
   const view = TABS.find(([k]) => k === v)![2];
   const st = sync.current;
 
-  root.innerHTML = `<header><div class="bar">
+  const html = `<header><div class="bar">
   <a class="mark" href="#oversikt" aria-label="Min økonomi">økonomi.</a>
   <nav aria-label="Faner">${TABS.map(([k, label]) => `<a href="#${k}"${k === v ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
   <div class="tools">
@@ -130,22 +156,23 @@ function render(): void {
 <main>${view(ctx)}</main>
 <footer>Alle data lagres i din egen nettleser${st.code ? ' og synkes kryptert mellom enhetene dine' : ''}. Regneverktøy, ikke finansiell rådgivning.</footer>`;
 
-  // Beholder fokus og markør etter omtegning, slik at man kan tabbe og trykke videre mellom felt.
-  if (focusId) {
-    const el = document.getElementById(focusId) as HTMLInputElement | null;
-    if (el) {
-      el.focus({ preventScroll: true });
-      if (caret != null && el.type === 'text') {
-        try {
-          const end = el.value.length;
-          el.setSelectionRange(Math.min(caret, end), Math.min(caret, end));
-        } catch {
-          /* ignorert */
-        }
+  // Oppdaterer bare det som er endret, så feltet du skriver i beholder fokus, markør og tastatur
+  const next = document.createElement('div');
+  next.id = 'root';
+  next.innerHTML = html;
+  morphdom(root, next, {
+    onBeforeElUpdated(from, to) {
+      if (from === document.activeElement && (from instanceof HTMLInputElement || from instanceof HTMLSelectElement)) {
+        if (from instanceof HTMLInputElement && to instanceof HTMLInputElement && from.type !== 'checkbox') to.value = from.value;
       }
-    }
+      return true;
+    },
+  });
+
+  if (v !== lastView) {
+    lastView = v;
+    document.querySelector('nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  document.querySelector('nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /* ---------- Hendelser ---------- */
@@ -154,8 +181,22 @@ function onChange(e: Event): void {
   const el = e.target as HTMLInputElement;
   if (el.id === 'csv') return void importCsv(el);
   if (el.id === 'bak') return void importBackup(el);
+  if (el.id === 'bankcsv') return void importBank(el);
+  const actChange = (el as HTMLElement).dataset.actChange;
+  if (actChange === 'setcat') {
+    const key = el.dataset.k!;
+    if (el.value) S.bank.rules[key] = el.value;
+    else delete S.bank.rules[key];
+    touch();
+    return render();
+  }
+  if (actChange === 'spendmonth') {
+    S.ui.spendMonth = el.value;
+    return render();
+  }
   const path = el.dataset.p;
   if (!path) return;
+  clearTimeout(inputTimer);
 
   let value: unknown;
   if (el.type === 'checkbox') value = el.checked;
@@ -168,9 +209,31 @@ function onChange(e: Event): void {
   render();
 }
 
+let inputTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Oppdaterer tall og grafer mens du skriver, uten at du må trykke Enter eller forlate feltet. */
 function onInput(e: Event): void {
   const el = e.target as HTMLInputElement;
-  if (el.getAttribute('inputmode') === 'decimal' && el.dataset.p && !NO_GROUPING.test(el.dataset.p)) liveFormat(el);
+  if (!(el instanceof HTMLInputElement) || !el.dataset.p || el.type === 'checkbox' || el.type === 'month' || el.type === 'file') return;
+  if (el.getAttribute('inputmode') === 'decimal' && !NO_GROUPING.test(el.dataset.p)) liveFormat(el);
+  clearTimeout(inputTimer);
+  inputTimer = setTimeout(() => commit(el), 250);
+}
+
+function commit(el: HTMLInputElement): void {
+  const path = el.dataset.p;
+  if (!path || !el.isConnected) return;
+  let value: unknown;
+  if (el.dataset.t === 's') value = el.value;
+  else if (el.dataset.opt && el.value.trim() === '') value = null;
+  else {
+    // Et tall som er halvveis skrevet («7,» eller «-») lagres ikke før det er gyldig
+    if (/^[-,]?$/.test(el.value.trim().replace(/\s/g, '')) && !el.dataset.opt) return;
+    value = parseNum(el.value);
+  }
+  setPath(S, path, value);
+  touch();
+  render();
 }
 
 async function onClick(e: Event): Promise<void> {
@@ -236,6 +299,31 @@ async function onClick(e: Event): Promise<void> {
       break;
     case 'export':
       return exportBackup();
+    case 'install':
+      await promptInstall();
+      return render();
+    case 'allhelp':
+      S.ui.allHelp = !S.ui.allHelp;
+      return render();
+    case 'allbanktx':
+      S.ui.allBankTx = !S.ui.allBankTx;
+      return render();
+    case 'bankclear':
+      if (!confirm('Slette alle importerte banktransaksjoner? Kategoriene du har valgt for mottakerne beholdes.')) return;
+      S.bank.tx = [];
+      bankMsg = 'Banktransaksjonene er slettet.';
+      break;
+    case 'bankai': {
+      b.setAttribute('disabled', '');
+      b.textContent = 'Kategoriserer …';
+      try {
+        const n = await categorizeWithAI(S, SYNC_URL, (done, total) => (b.textContent = `Kategoriserer … ${done} av ${total}`));
+        bankMsg = `AI foreslo kategori for ${n} mottakere. Sjekk forslagene merket «AI» under Alle mottakere.`;
+      } catch (err) {
+        bankMsg = err instanceof Error ? err.message : 'AI-kategoriseringen feilet.';
+      }
+      break;
+    }
     case 'reset':
       if (!confirm('Slette alle data på denne siden i denne nettleseren? Dette kan ikke angres uten sikkerhetskopi.')) return;
       clearLocal();
@@ -320,6 +408,23 @@ async function importBackup(el: HTMLInputElement): Promise<void> {
   render();
 }
 
+async function importBank(el: HTMLInputElement): Promise<void> {
+  const f = el.files?.[0];
+  el.value = '';
+  if (!f) return;
+  try {
+    const { tx, skipped } = parseNordeaCsv(await f.text());
+    const merged = mergeBankTx(S.bank.tx, tx);
+    S.bank.tx = merged.tx;
+    S.ui.spendMonth = undefined;
+    bankMsg = `${merged.added} nye transaksjoner lest inn fra ${f.name}${merged.added < tx.length ? `, ${tx.length - merged.added} fantes fra før` : ''}${skipped ? `. ${skipped} reserverte ble hoppet over` : ''}.`;
+    touch();
+  } catch (err) {
+    bankMsg = 'Kunne ikke lese filen. ' + (err instanceof Error ? err.message : '');
+  }
+  render();
+}
+
 async function importCsv(el: HTMLInputElement): Promise<void> {
   const f = el.files?.[0];
   el.value = '';
@@ -342,7 +447,12 @@ document.addEventListener('input', onInput);
 document.addEventListener('focusin', (e) => {
   const el = e.target as HTMLInputElement;
   if (el instanceof HTMLInputElement && el.getAttribute('inputmode') === 'decimal' && el.value) {
-    setTimeout(() => el.select(), 0);
+    const v = el.value;
+    el.select();
+    // iOS fjerner markeringen rett etter fokus, så den settes igjen hvis brukeren ikke har begynt å skrive
+    setTimeout(() => {
+      if (document.activeElement === el && el.value === v) el.select();
+    }, 0);
   }
 });
 document.addEventListener('click', (e) => void onClick(e));
@@ -365,3 +475,4 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 applyTheme();
 render();
 void sync.init();
+initPwa(() => render());
