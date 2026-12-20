@@ -4,6 +4,7 @@ import { categorizeWithAI } from './bank/categorize';
 import { mergeBankTx, parseNordeaCsv } from './bank/nordea';
 import { initPwa, installState, promptInstall } from './pwa';
 import { beginCharts, mountCharts } from './ui/charts';
+import { ask } from './ui/dialog';
 import * as notify from './notify';
 import { budget, switchBudgetMode } from './calc/budget';
 import { goal } from './calc/goal';
@@ -12,7 +13,7 @@ import { snapshot, worth } from './calc/worth';
 import { parseNordnetCsv } from './csv';
 import { esc, liveFormat, NO_GROUPING, parseNum } from './format';
 import { clearLocal, defaults, loadLocal, normalize, saveLocal, setPath } from './state';
-import { SYNC_URL, SyncEngine, type SyncStatus } from './sync';
+import { normalizeCode, SYNC_URL, SyncEngine, type SyncStatus } from './sync';
 import type { Model, State } from './types';
 import { budsjett } from './views/budsjett';
 import type { View, ViewContext } from './views/context';
@@ -200,6 +201,8 @@ ${wiz !== null ? wizard({ step: wiz, s: S, csvMsg, bankMsg, syncMsg: st.message,
   next.innerHTML = html;
   morphdom(root, next, {
     onBeforeElUpdated(from, to) {
+      // Sammenklappbare seksjoner beholder åpen/lukket tilstand når siden tegnes på nytt
+      if (from instanceof HTMLDetailsElement && to instanceof HTMLDetailsElement) to.open = from.open;
       // Grafene eier sitt eget canvas; Chart.js oppdaterer innholdet i mountCharts()
       if (from instanceof HTMLCanvasElement && to instanceof HTMLCanvasElement && from.dataset.chart === to.dataset.chart) {
         from.setAttribute('aria-label', to.getAttribute('aria-label') ?? '');
@@ -382,6 +385,11 @@ async function onClick(e: Event): Promise<void> {
       return render();
     case 'wzJoin': {
       const input = (document.getElementById('sync-code-w') as HTMLInputElement | null)?.value ?? '';
+      if (!normalizeCode(input)) {
+        sync.note('Koden må ha 16 tegn, for eksempel ABCD-EFGH-JKMN-PQRS.');
+        return render();
+      }
+      busyButton(b, 'Kobler til …');
       await runSync(() => sync.join(input));
       if (sync.current.code) closeWizard(true);
       return render();
@@ -393,7 +401,7 @@ async function onClick(e: Event): Promise<void> {
       return render();
     }
     case 'notifyOff':
-      if (!confirm('Slå av alle varsler på denne enheten?')) return;
+      if (!(await ask({ title: 'Slå av varsler?', body: 'Alle påminnelser stoppes på denne enheten.', ok: 'Slå av', danger: true }))) return;
       await notify.disable(SYNC_URL);
       return render();
     case 'notifyTest':
@@ -421,7 +429,7 @@ async function onClick(e: Event): Promise<void> {
       S.ui.allBankTx = !S.ui.allBankTx;
       return render();
     case 'bankclear':
-      if (!confirm('Slette alle importerte banktransaksjoner? Kategoriene du har valgt for mottakerne beholdes.')) return;
+      if (!(await ask({ title: 'Slette banktransaksjonene?', body: 'Alle importerte transaksjoner fra nettbanken fjernes. Kategoriene du har valgt for mottakerne beholdes.', ok: 'Slett', danger: true }))) return;
       S.bank.tx = [];
       bankMsg = 'Banktransaksjonene er slettet.';
       break;
@@ -439,11 +447,14 @@ async function onClick(e: Event): Promise<void> {
     case 'reset': {
       const synced = !!sync.current.code;
       if (
-        !confirm(
-          `Slette alle data i Min økonomi på denne enheten? Tall, filer, påminnelser og innstillinger fjernes, og du starter på nytt med veiviseren.${
+        !(await ask({
+          title: 'Slette alle data på denne enheten?',
+          body: `Tall, filer, påminnelser og innstillinger fjernes, og du starter på nytt med veiviseren.${
             synced ? ' Enheten kobles fra synk, men dataene på de andre enhetene og på serveren beholdes, så du kan koble til igjen med koden.' : ' Dette kan ikke angres uten sikkerhetskopi.'
           }`,
-        )
+          ok: 'Slett alt',
+          danger: true,
+        }))
       )
         return;
       // Påminnelser slås av også hos serveren, ellers fortsetter varslene etter at alt er slettet
@@ -469,8 +480,13 @@ async function onClick(e: Event): Promise<void> {
       });
     case 'syncJoin': {
       const input = (document.getElementById('sync-code') as HTMLInputElement | null)?.value ?? '';
+      if (!normalizeCode(input)) {
+        sync.note('Koden må ha 16 tegn, for eksempel ABCD-EFGH-JKMN-PQRS.');
+        return render();
+      }
       const hasData = S.ts > 0;
-      if (hasData && !confirm('Dataene på denne enheten erstattes med dataene som er synket med koden. Fortsette?')) return;
+      if (hasData && !(await ask({ title: 'Erstatte dataene her?', body: 'Dataene på denne enheten byttes ut med dataene som er synket med koden.', ok: 'Koble til' }))) return;
+      busyButton(b, 'Kobler til …');
       return runSync(() => sync.join(input));
     }
     case 'syncNow':
@@ -488,17 +504,24 @@ async function onClick(e: Event): Promise<void> {
       }
       return;
     case 'syncOff':
-      if (!confirm('Slå av synk på denne enheten? Dataene her og på serveren beholdes, og du kan koble til igjen med koden.')) return;
+      if (!(await ask({ title: 'Slå av synk på denne enheten?', body: 'Dataene her og på serveren beholdes, og du kan koble til igjen med koden.', ok: 'Slå av' }))) return;
       sync.disable();
       return render();
     case 'syncDelete':
-      if (!confirm('Slette de synkede dataene på serveren? Andre enheter slutter å synke, men dataene på hver enhet beholdes.')) return;
+      if (!(await ask({ title: 'Slette synkdataene på serveren?', body: 'Andre enheter slutter å synke, men dataene som ligger på hver enhet beholdes.', ok: 'Slett synkdata', danger: true }))) return;
+      busyButton(b, 'Sletter …');
       return runSync(() => sync.destroy());
     default:
       return;
   }
   touch();
   render();
+}
+
+/** Viser at en knapp jobber, til siden tegnes på nytt. */
+function busyButton(b: HTMLElement, text: string): void {
+  b.setAttribute('disabled', '');
+  b.textContent = text;
 }
 
 async function runSync(task: () => Promise<void>): Promise<void> {
