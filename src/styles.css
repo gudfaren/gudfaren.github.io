@@ -204,7 +204,7 @@ details .tw { margin-top: 8px; }
   h2 { font-size: 23px; }
   .g4 { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi { padding: 14px; }
-  .kpi .v { font-size: 20px; }
+  .kpi .v { font-size: clamp(17px, 5.2vw, 20px); }
   .kpi .s { font-size: 11px; }
   .g2, .g32 { grid-template-columns: 1fr; }
 
@@ -242,7 +242,7 @@ details .tw { margin-top: 8px; }
   table.cards tr.sum td:first-child { grid-column: 1 / -1; }
   table.cards tr.sum td.act-cell { display: none; }
 }
-@media (max-width: 380px) {
+@media (max-width: 340px) {
   .g4 { grid-template-columns: 1fr; }
   .theme button { padding: 5px 9px; }
 }

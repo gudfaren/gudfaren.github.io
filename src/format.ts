@@ -45,6 +45,8 @@ export function inputValue(v: unknown, path = ''): string {
   if (v == null || v === '') return '';
   const n = Number(v);
   if (!Number.isFinite(n)) return String(v);
+  // 0 vises som tomt felt med plassholder, så det man skriver ikke havner bak en null
+  if (n === 0 && !/goal\./.test(path)) return '';
   if (!NO_GROUPING.test(path) && Math.abs(n) >= 1000) {
     return n.toLocaleString('nb-NO', { maximumFractionDigits: 2 });
   }

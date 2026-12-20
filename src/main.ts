@@ -338,6 +338,13 @@ async function importCsv(el: HTMLInputElement): Promise<void> {
 
 document.addEventListener('change', onChange);
 document.addEventListener('input', onInput);
+// Markerer innholdet når et tallfelt får fokus, så man kan skrive over det direkte (også på mobil)
+document.addEventListener('focusin', (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el instanceof HTMLInputElement && el.getAttribute('inputmode') === 'decimal' && el.value) {
+    setTimeout(() => el.select(), 0);
+  }
+});
 document.addEventListener('click', (e) => void onClick(e));
 document.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement;
