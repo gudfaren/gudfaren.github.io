@@ -227,7 +227,7 @@ function fv(x){var s=Object.assign({},x),m=[];if(has(x.fair)&&x.fair>0){s.fairN=
   if(x.pe>0&&x.pes>0)m.push(x.px*x.pes/x.pe);if(x.ev>0&&x.evs>0)m.push(x.px*x.evs/x.ev);if(x.pb>0&&x.pbs>0)m.push(x.px*x.pbs/x.pb);if(x.tgt>0)m.push(x.tgt);
   if(m.length){s.fair=m.reduce(function(a,b){return a+b},0)/m.length;s.fairN=m.length;s.fairLo=Math.min.apply(null,m);s.fairHi=Math.max.apply(null,m)}return s}
 function lvl(v,a,b){return v>=b?'<span class="pill neg">Høy</span>':v>=a?'<span class="pill warn">Moderat</span>':'<span class="pill pos">Lav</span>'}
-V.analyse=function(P,B,G){var i=Math.max(0,Math.min(S.ui.stock||0,S.stocks.length-1)),s=S.stocks[i],tab=S.ui.atab==='tall'||S.ui.atab==='utbytte'?S.ui.atab:'helse';
+var analyseView=function(P,B,G){var i=Math.max(0,Math.min(S.ui.stock||0,S.stocks.length-1)),s=S.stocks[i],tab=S.ui.atab==='tall'||S.ui.atab==='utbytte'?S.ui.atab:'helse';
   var chips='<div class="search"><input type="text" id="stock-q" placeholder="Finn eller legg til aksje: navn eller ticker" aria-label="Finn eller legg til aksje"><button data-act="findstock">Åpne</button></div><div class="chips">'+S.stocks.map(function(x,j){return '<button data-act="selstock" data-i="'+j+'"'+(j===i?' class="on" aria-pressed="true"':'')+'>'+esc(x.t||x.n||'Ny')+'</button>'}).join('')+'<button data-act="addstock">+ Legg til</button></div>';
   if(!s)return '<div class="row"><h2>Aksjeanalyse</h2></div>'+chips;
   s=fv(s);var A=score(s),out=chips+'<div class="row" style="align-items:flex-end"><div><h2>'+esc(s.n)+'</h2><div class="muted">'+[s.t,s.land,s.sek].filter(Boolean).map(esc).join(' · ')+'</div></div><div style="text-align:right"><div class="muted" style="font-size:12px">Kurs</div><div class="num" style="font-family:var(--display);font-weight:700;font-size:34px;letter-spacing:-.03em;line-height:1.1">'+fm(s.px,s)+'</div></div></div>'+
@@ -261,7 +261,7 @@ function findStock(){var el=document.getElementById('stock-q'),q=el?el.value.tri
   if(i>=0){S.ui.stock=i;render();return}
   S.stocks.push({n:q,t:q.toUpperCase().slice(0,10),cur:'NOK'});S.ui.stock=S.stocks.length-1;S.ui.atab='tall';touch();render()}
 
-var TABS=[['oversikt','Oversikt'],['portefolje','Portefølje'],['budsjett','Budsjett'],['maal','Mål'],['analyse','Analyse'],['formue','Formue'],['tips','Tips og data']];
+var TABS=[['oversikt','Oversikt'],['portefolje','Portefølje'],['budsjett','Budsjett'],['maal','Mål'],['formue','Formue'],['tips','Tips og data']];
 function view(){var h=(location.hash||'').replace('#','');return V[h]?h:'oversikt'}
 function render(){var P=portfolio(),B=budget(),G=goal(P,B),v=view(),ae=document.activeElement,fid=ae&&ae.id;
     document.getElementById('root').innerHTML='<header><div class="bar"><span class="mark">økonomi.</span><nav>'+TABS.map(function(t){return '<a href="#'+t[0]+'"'+(t[0]===v?' class="on" aria-current="page"':'')+'>'+t[1]+'</a>'}).join('')+'</nav><div class="save"><div class="theme" role="group" aria-label="Fargemodus">'+[['system','System'],['light','Lys'],['dark','Mørk']].map(function(t){return '<button data-act="theme" data-k="'+t[0]+'"'+(TH===t[0]?' class="on" aria-pressed="true"':'')+'>'+t[1]+'</button>'}).join('')+'</div><span class="status" id="status" role="status">'+esc(statusText)+'</span></div></div></header><main>'+V[v](P,B,G)+'</main><footer>Alle data lagres bare i din egen nettleser. Regneverktøy, ikke finansiell rådgivning.</footer>'}
