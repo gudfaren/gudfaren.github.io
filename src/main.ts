@@ -428,13 +428,33 @@ async function onClick(e: Event): Promise<void> {
       }
       break;
     }
-    case 'reset':
-      if (!confirm('Slette alle data på denne siden i denne nettleseren? Dette kan ikke angres uten sikkerhetskopi.')) return;
+    case 'reset': {
+      const synced = !!sync.current.code;
+      if (
+        !confirm(
+          `Slette alle data i Min økonomi på denne enheten? Tall, filer, påminnelser og innstillinger fjernes, og du starter på nytt med veiviseren.${
+            synced ? ' Enheten kobles fra synk, men dataene på de andre enhetene og på serveren beholdes, så du kan koble til igjen med koden.' : ' Dette kan ikke angres uten sikkerhetskopi.'
+          }`,
+        )
+      )
+        return;
+      // Påminnelser slås av også hos serveren, ellers fortsetter varslene etter at alt er slettet
+      if (notify.N.on || notify.N.id) await notify.disable(SYNC_URL);
+      // Kobles fra i stedet for å synke en tom tilstand, som ville tømt de andre enhetene
+      if (synced) sync.disable();
       clearLocal();
+      try {
+        localStorage.removeItem(WIZARD_KEY);
+      } catch {
+        /* ignorert */
+      }
+      notify.resetNotify();
       S = defaults();
-      dataMsg = 'Alle data på denne enheten er slettet.';
-      if (sync.current.code) touch();
+      csvMsg = bankMsg = dataMsg = '';
+      location.hash = 'oversikt';
+      setWizard(0);
       return render();
+    }
     case 'syncCreate':
       return runSync(async () => {
         await sync.create();

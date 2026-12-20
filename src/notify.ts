@@ -172,9 +172,12 @@ export async function enable(base: string): Promise<void> {
 
 export async function disable(base: string): Promise<void> {
   try {
-    const sub = await subscription(base, false).catch(() => null);
-    await sub?.unsubscribe();
+    // Serveren får beskjed først, så varslene stopper selv om resten feiler
     if (N.id) await fetch(`${base}/v1/push/${N.id}`, { method: 'DELETE' }).catch(() => undefined);
+    // Venter ikke på at service workeren blir klar; finnes den ikke, finnes heller ikke noe abonnement
+    const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+    const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+    await sub?.unsubscribe().catch(() => false);
   } finally {
     N.on = false;
     N.id = null;
@@ -216,8 +219,8 @@ export function schedulePush(base: string, onDone: () => void): void {
 export async function initNotify(base: string, onDone: () => void): Promise<void> {
   if (!N.on || support() !== 'ok') return;
   if (permission() !== 'granted') {
-    N.on = false;
-    save();
+    // Tillatelsen er trukket tilbake: serveren må også slutte å sende
+    await disable(base);
     notifyMsg = 'Varsler er slått av fordi tillatelsen ble trukket tilbake.';
     return onDone();
   }
@@ -264,3 +267,14 @@ export function setFromInput(el: HTMLInputElement | HTMLSelectElement): void {
 }
 
 export const isBusy = (): boolean => busy;
+
+/** Tilbakestiller innstillingene i minnet etter at alle data er slettet. */
+export function resetNotify(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignorert */
+  }
+  Object.assign(N, load());
+  notifyMsg = '';
+}
