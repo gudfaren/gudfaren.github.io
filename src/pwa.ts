@@ -1,7 +1,31 @@
 /**
- * Gjør siden installerbar som app (PWA) og registrerer service workeren,
- * som lar appen starte og virke uten nett.
+ * Gjør siden installerbar som app (PWA) og registrerer service workeren (src/sw.ts),
+ * som lar appen starte og virke uten nett og holder den oppdatert.
  */
+import { registerSW } from 'virtual:pwa-register';
+
+let reloading = false;
+
+/** Laster inn ny versjon når det ikke avbryter noe du holder på med. */
+function reloadWhenSafe(): void {
+  if (reloading) return;
+  const busy = document.activeElement?.matches('input, textarea, select') || document.documentElement.classList.contains('dlg-open');
+  if (!busy) {
+    reloading = true;
+    location.reload();
+    return;
+  }
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden && !reloading) {
+        reloading = true;
+        location.reload();
+      }
+    },
+    { once: true },
+  );
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,14 +68,25 @@ export function initPwa(onChange: () => void): void {
     onChange();
   });
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    // Registreres med en gang hvis siden allerede er lastet – ellers ved 'load'.
-    const register = (): void => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
-        /* appen virker fortsatt uten service worker */
+  registerSW({
+    immediate: true,
+    // Ny versjon: lastes inn med en gang hvis du ikke skriver i et felt, ellers neste gang appen legges bort
+    onNeedReload() {
+      reloadWhenSafe();
+    },
+    onRegisteredSW(_url, registration) {
+      if (!registration) return;
+      // Installert app gjenopptas i stedet for å lastes på nytt, så se etter ny versjon hver gang den kommer fram
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) registration.update().catch(() => undefined);
       });
-    };
-    if (document.readyState === 'complete') register();
-    else window.addEventListener('load', register, { once: true });
-  }
+      // Og en gang i timen for faner som står åpne lenge
+      setInterval(() => registration.update().catch(() => undefined), 60 * 60 * 1000);
+    },
+  });
+
+  // Ber om varig lagring, så nettleseren (særlig Safari på iPhone) ikke sletter dataene når den trenger plass
+  navigator.storage?.persisted?.().then((p) => {
+    if (!p) navigator.storage.persist?.().catch(() => false);
+  });
 }

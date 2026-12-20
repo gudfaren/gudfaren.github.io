@@ -101,7 +101,11 @@ function applyTheme(): void {
   if (theme === 'system') r.removeAttribute('data-theme');
   else r.setAttribute('data-theme', theme);
   const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#17171A' : '#FFFFFF');
+  // Begge theme-color-taggene settes, så statuslinjen følger valgt tema og ikke bare systemet
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.removeAttribute('media');
+    m.setAttribute('content', dark ? '#17171A' : '#FFFFFF');
+  });
 }
 
 /* ---------- Modell og lagring ---------- */

@@ -379,3 +379,13 @@ button.danger-solid { background: var(--neg); color: #fff; border-color: var(--n
   .dlg-act button { width: 100%; min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .dlg, .dlg-back { animation: none; } }
+
+/* ---------- App-følelse (PWA) ---------- */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-y: none; touch-action: manipulation; }
+nav, header, button, .seg, .pill, .tab, label.btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img, svg, canvas { -webkit-user-drag: none; }
+/* Som installert app: mer luft under siste kort, så det ikke havner under hjem-linjen på iPhone */
+@media (display-mode: standalone) {
+  main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
