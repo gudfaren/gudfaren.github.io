@@ -206,6 +206,7 @@ ${wiz !== null ? wizard({ step: wiz, s: S, csvMsg, bankMsg, syncMsg: st.message,
   });
 
   document.documentElement.classList.toggle('wz-open', wiz !== null);
+  keyboardOverlay(wiz !== null);
   if (wiz !== null && wizFocus) {
     wizFocus = false;
     // På mobil får overskriften fokus, så tastaturet ikke spretter opp av seg selv for hvert steg
@@ -557,16 +558,55 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
  * når tastaturet kommer opp, så faste elementer nederst blir liggende bak tastaturet.
  * Høyden på tastaturet og det synlige området legges i CSS-variabler som veiviseren bruker.
  */
-function syncViewport(): void {
-  const vv = window.visualViewport;
-  if (!vv) return;
-  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+interface VirtualKeyboard extends EventTarget {
+  overlaysContent: boolean;
+  boundingRect: DOMRect;
+}
+const vk = (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard;
+/** Chrome på Android (også installert som app) har et eget API som gir nøyaktig tastaturhøyde. */
+const useVk = !!vk && /Android/i.test(navigator.userAgent);
+
+function applyKeyboard(kb: number, visible: number): void {
   const st = document.documentElement.style;
   st.setProperty('--kb', `${kb}px`);
-  st.setProperty('--vvh', `${Math.round(vv.height)}px`);
-  document.documentElement.classList.toggle('kb-open', kb > 80);
-  if (kb > 80) revealFocused();
+  st.setProperty('--vvh', `${visible}px`);
+  const open = kb > 80;
+  document.documentElement.classList.toggle('kb-open', open);
+  if (open) requestAnimationFrame(revealFocused);
 }
+
+function syncViewport(): void {
+  // Når tastatur-API-et styrer (veiviseren er åpen på Android), kommer høyden fra geometrychange
+  if (useVk && vk!.overlaysContent) return;
+  const vv = window.visualViewport;
+  if (!vv) return;
+  applyKeyboard(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)), Math.round(vv.height));
+}
+
+/**
+ * Android som installert app endrer synlig høyde og sidehøyde i hver sin hendelse, ofte litt etter hverandre.
+ * Måles bare den første, blir veiviseren løftet dobbelt. Derfor måles det på nytt etter at alt har satt seg.
+ */
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+function syncViewportSettled(): void {
+  syncViewport();
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(syncViewport, 150);
+  setTimeout(syncViewport, 400);
+}
+
+/** Lar tastaturet legge seg over innholdet mens veiviseren er åpen, og måler det nøyaktig. */
+function keyboardOverlay(on: boolean): void {
+  if (!useVk || vk!.overlaysContent === on) return;
+  vk!.overlaysContent = on;
+  if (!on) syncViewportSettled();
+}
+
+vk?.addEventListener('geometrychange', () => {
+  if (!useVk || !vk.overlaysContent) return;
+  const kb = Math.round(vk.boundingRect.height);
+  applyKeyboard(kb, Math.round(window.innerHeight - kb));
+});
 
 /** Ruller feltet du skriver i fram i veiviseren, over knappene nederst. */
 function revealFocused(): void {
@@ -581,8 +621,10 @@ function revealFocused(): void {
   else if (r.top < b.top + 12) body.scrollBy({ top: r.top - b.top - 12, behavior: 'smooth' });
 }
 
-window.visualViewport?.addEventListener('resize', syncViewport);
+window.visualViewport?.addEventListener('resize', syncViewportSettled);
 window.visualViewport?.addEventListener('scroll', syncViewport);
+window.addEventListener('resize', syncViewportSettled);
+window.addEventListener('orientationchange', syncViewportSettled);
 syncViewport();
 
 document.addEventListener('focusin', (e) => {
