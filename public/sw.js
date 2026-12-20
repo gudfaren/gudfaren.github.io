@@ -2,8 +2,9 @@
  * Service worker for Min økonomi.
  * Sidene hentes fra nettet når det går, og fra lageret når du er uten nett.
  * Synk og AI går alltid direkte mot nettet og lagres aldri her.
+ * Viser også push-varslene (påminnelser) og åpner riktig side når du trykker på dem.
  */
-const CACHE = 'okonomi-v2';
+const CACHE = 'okonomi-v3';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -50,3 +51,35 @@ function fetchAndStore(req) {
     return res;
   });
 }
+
+/* ---------- Varsler ---------- */
+
+self.addEventListener('push', (event) => {
+  let msg = { title: 'Min økonomi', body: '', url: '/', tag: 'okonomi' };
+  try {
+    if (event.data) msg = { ...msg, ...event.data.json() };
+  } catch {
+    if (event.data) msg.body = event.data.text();
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title, {
+      body: msg.body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: msg.tag,
+      data: { url: msg.url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (win) return win.focus().then((w) => (w && 'navigate' in w ? w.navigate(target) : w));
+      return self.clients.openWindow(target);
+    }),
+  );
+});

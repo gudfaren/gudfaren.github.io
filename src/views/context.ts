@@ -1,5 +1,6 @@
 import type { Model, State } from '../types';
 import type { SyncStatus } from '../sync';
+import type { NotifyView } from './notify';
 
 export interface ViewContext {
   s: State;
@@ -13,6 +14,8 @@ export interface ViewContext {
   /** Om appen kan installeres, og hvordan */
   install: 'prompt' | 'ios' | 'installed' | 'none';
   sync: SyncStatus;
+  /** Push-varsler for denne enheten */
+  notify: NotifyView;
 }
 
 export type View = (ctx: ViewContext) => string;

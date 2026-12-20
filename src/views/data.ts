@@ -1,6 +1,7 @@
 import { esc } from '../format';
 import type { SyncStatus } from '../sync';
 import type { View } from './context';
+import { notifyCard } from './notify';
 
 const TIPS = [
   'Skatt 2026 (Skatteetaten): gevinst og utbytte på aksjer 37,84 %. Renteinntekter og gevinst på rentefond 22 %. På aksjesparekonto (ASK) betaler du først skatt når du tar ut mer enn du har satt inn.',
@@ -63,9 +64,10 @@ function installCard(state: 'prompt' | 'ios' | 'installed' | 'none'): string {
   return `<div class="card"><h3>Installer som app</h3>${body}</div>`;
 }
 
-export const data: View = ({ sync, dataMsg, install }) =>
+export const data: View = ({ sync, dataMsg, install, notify }) =>
   `<div class="row"><h2>Data og tips</h2></div>
 ${installCard(install)}
+${notifyCard(notify)}
 ${syncCard(sync)}
 <div class="card"><h3>Sikkerhetskopi</h3>
 <p class="note">Uten synk ligger alt bare i denne nettleseren. Last ned en sikkerhetskopi innimellom, eller for å flytte dataene uten synk.</p>

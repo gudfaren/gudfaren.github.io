@@ -11,7 +11,16 @@
  *
  * Kategoriseringen bruker Cloudflare Workers AI. Den får bare butikknavn,
  * betalingstype og et typisk beløp, og ingenting av det lagres.
+ *
+ *   GET    /v1/push/key        → { key } (offentlig VAPID-nøkkel)
+ *   PUT    /v1/push/:id        { sub, tz, reminders } → { next: { [påminnelse]: tidspunkt } }
+ *   POST   /v1/push/:id/test   → sender et testvarsel
+ *   DELETE /v1/push/:id        → slår av varsler for enheten
+ *
+ * Påminnelsene sendes av en cron-trigger hvert femte minutt (se push.ts).
  */
+
+import { handlePush, runDue } from './push';
 
 export interface Env {
   DB: D1Database;
@@ -142,6 +151,11 @@ async function handle(req: Request, env: Env, cors: Record<string, string>): Pro
     return req.method === 'POST' ? categorize(req, env, cors) : json({ error: 'method_not_allowed' }, 405, cors);
   }
 
+  if (url.pathname.startsWith('/v1/push/')) {
+    const res = await handlePush(req, env, url.pathname, (body, status) => json(body, status, cors), ID_PATTERN);
+    if (res) return res;
+  }
+
   const match = ROUTE.exec(url.pathname);
   if (!match) return json({ error: 'not_found' }, 404, cors);
   const id = match[1]!;
@@ -202,5 +216,14 @@ export default {
       console.error(e);
       return json({ error: 'server_error' }, 500, cors);
     }
+  },
+  /** Kjøres av cron-triggeren hvert femte minutt og sender forfalte påminnelser. */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      runDue(env).then(
+        (r) => console.log('push', JSON.stringify(r)),
+        (e) => console.error('push', e),
+      ),
+    );
   },
 } satisfies ExportedHandler<Env>;

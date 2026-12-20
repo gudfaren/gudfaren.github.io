@@ -3,6 +3,7 @@ import morphdom from 'morphdom';
 import { categorizeWithAI } from './bank/categorize';
 import { mergeBankTx, parseNordeaCsv } from './bank/nordea';
 import { initPwa, installState, promptInstall } from './pwa';
+import * as notify from './notify';
 import { budget, switchBudgetMode } from './calc/budget';
 import { goal } from './calc/goal';
 import { portfolio } from './calc/portfolio';
@@ -133,7 +134,9 @@ function render(): void {
 
 function renderNow(): void {
   const v = currentView();
-  const ctx: ViewContext = { s: S, M: model(), csvMsg, dataMsg, bankMsg, sync: sync.current, install: installState() };
+  const ctx: ViewContext = { s: S, M: model(), csvMsg, dataMsg, bankMsg, sync: sync.current, install: installState(),
+    notify: { s: notify.N, support: notify.support(), perm: notify.permission(), msg: notify.notifyMsg, busy: notify.isBusy() },
+  };
   const view = TABS.find(([k]) => k === v)![2];
   const st = sync.current;
 
@@ -182,6 +185,11 @@ function onChange(e: Event): void {
   if (el.id === 'csv') return void importCsv(el);
   if (el.id === 'bak') return void importBackup(el);
   if (el.id === 'bankcsv') return void importBank(el);
+  if ((el as HTMLElement).dataset.np) {
+    notify.setFromInput(el);
+    notify.schedulePush(SYNC_URL, render);
+    return render();
+  }
   const actChange = (el as HTMLElement).dataset.actChange;
   if (actChange === 'setcat') {
     const key = el.dataset.k!;
@@ -214,6 +222,11 @@ let inputTimer: ReturnType<typeof setTimeout> | undefined;
 /** Oppdaterer tall og grafer mens du skriver, uten at du må trykke Enter eller forlate feltet. */
 function onInput(e: Event): void {
   const el = e.target as HTMLInputElement;
+  if (el instanceof HTMLInputElement && el.dataset.np && el.type === 'text') {
+    notify.setFromInput(el);
+    notify.schedulePush(SYNC_URL, render);
+    return;
+  }
   if (!(el instanceof HTMLInputElement) || !el.dataset.p || el.type === 'checkbox' || el.type === 'month' || el.type === 'file') return;
   if (el.getAttribute('inputmode') === 'decimal' && !NO_GROUPING.test(el.dataset.p)) liveFormat(el);
   clearTimeout(inputTimer);
@@ -299,6 +312,31 @@ async function onClick(e: Event): Promise<void> {
       break;
     case 'export':
       return exportBackup();
+    case 'notifyOn': {
+      const done = notify.enable(SYNC_URL);
+      render();
+      await done;
+      return render();
+    }
+    case 'notifyOff':
+      if (!confirm('Slå av alle varsler på denne enheten?')) return;
+      await notify.disable(SYNC_URL);
+      return render();
+    case 'notifyTest':
+      b.setAttribute('disabled', '');
+      await notify.sendTest(SYNC_URL);
+      return render();
+    case 'notifyAdd':
+      notify.addCustom();
+      notify.schedulePush(SYNC_URL, render);
+      render();
+      // Markerer teksten i den nye påminnelsen så du kan skrive rett inn
+      document.querySelector<HTMLInputElement>(`[data-np="custom.${notify.N.custom.length - 1}.title"]`)?.select();
+      return;
+    case 'notifyDel':
+      notify.removeCustom(i);
+      notify.schedulePush(SYNC_URL, render);
+      return render();
     case 'install':
       await promptInstall();
       return render();
@@ -476,3 +514,4 @@ applyTheme();
 render();
 void sync.init();
 initPwa(() => render());
+void notify.initNotify(SYNC_URL, render);
