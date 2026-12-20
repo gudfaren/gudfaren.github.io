@@ -1,6 +1,7 @@
 import { date, esc, kr, n4, pc, signClass } from '../format';
 import { kpi, numInput, readField, table, td } from '../ui/components';
 import type { View } from './context';
+import { kindLabel, nordnetAccounts } from '../calc/worth';
 
 export const portefolje: View = ({ s, M, csvMsg }) => {
   const P = M.P;
@@ -47,6 +48,17 @@ export const portefolje: View = ({ s, M, csvMsg }) => {
   ${kpi('Kontanter', kr(P.cash), P.total && P.cash / P.total > 0.2 ? `<span class="pill warn">${pc((P.cash / P.total) * 100, 0)} står uinvestert</span>` : '')}
   ${kpi('Realisert i perioden', kr(P.real), '', signClass(P.real))}
 </div>
+${
+  P.accounts.length > 1
+    ? `<div class="card"><div class="row"><h3>Kontoer</h3><a class="sm" href="#formue">Endre kontotype under Formue</a></div>${table(
+        ['Konto', 'Type', 'Verdi', 'Andel'],
+        nordnetAccounts(s, P)
+          .map((a) => `<tr>${td('Konto', `<b>${esc(a.name)}</b>`)}${td('Type', esc(kindLabel(a.kind)) + (a.source === 'default' ? ' <span class="pill warn">velg type</span>' : ''))}${td('Verdi', kr(a.value), 'b')}${td('Andel', share(a.value))}</tr>`)
+          .join(''),
+        { stack: true },
+      )}</div>`
+    : ''
+}
 <div class="card"><h3>Beholdning</h3>
   ${table(['Verdipapir', 'Antall', 'GAV', 'Kurs nå', 'Verdi', 'Urealisert', 'Realisert', 'Andel'], holdings + cashRow, { stack: true })}
   <p class="note mt-s">Kurs nå: skriv inn dagens kurs, eller la feltet stå tomt for å bruke siste transaksjonskurs. * GAV er anslått for andeler kjøpt før eksportperioden.</p>

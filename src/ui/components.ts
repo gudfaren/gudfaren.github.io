@@ -25,6 +25,13 @@ export function monthInput(path: string, value: string, label: string): string {
   return `<input type="month" id="${idFor(path)}" aria-label="${esc(label)}" data-t="s" data-p="${path}" value="${esc(value)}">`;
 }
 
+/** Nedtrekksliste bundet til en tekstverdi i tilstanden. */
+export function selectInput(path: string, value: string, options: [string, string][], label: string, cls = ''): string {
+  return `<select id="${idFor(path)}" class="${cls}" aria-label="${esc(label)}" data-t="s" data-p="${path}">${options
+    .map(([k, l]) => `<option value="${esc(k)}"${k === value ? ' selected' : ''}>${esc(l)}</option>`)
+    .join('')}</select>`;
+}
+
 export function checkbox(path: string, checked: boolean, label: string): string {
   return `<label class="chk"><input type="checkbox" id="${idFor(path)}" data-p="${path}"${checked ? ' checked' : ''}> ${label}</label>`;
 }

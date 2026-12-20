@@ -3,6 +3,7 @@ import type { Tx } from './types';
 
 const COLUMNS = {
   id: 'Id',
+  acct: 'Portefølje',
   d: 'Bokføringsdag',
   ty: 'Transaksjonstype',
   n: 'Verdipapir',
@@ -41,6 +42,8 @@ export function parseNordnetCsv(buf: ArrayBuffer): Tx[] {
     const bal = g('bal');
     return {
       id: Number(g('id')),
+      // Punktum fjernes så kontonummeret kan brukes som nøkkel i tilstanden
+      acct: g('acct').replace(/[.\s]/g, '') || undefined,
       d: g('d'),
       ty: g('ty'),
       n: g('n'),

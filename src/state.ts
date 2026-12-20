@@ -1,7 +1,7 @@
 import type { State } from './types';
 
 const STORAGE_KEY = 'oko-data';
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);
@@ -57,8 +57,9 @@ export function defaults(): State {
     saves: [],
     hist: [],
     bank: { tx: [], rules: {}, ai: {} },
+    nordnet: {},
     worth: {
-      ask: [{ n: 'Aksjesparekonto (ASK)', v: 0, dep: 0 }],
+      ask: [{ n: 'Aksjesparekonto (ASK)', v: 0, dep: 0, t: 'ASK' }],
       home: [{ n: 'Bolig', v: 0, l: 0 }],
       assets: [
         { n: 'Brukskonto', v: 0 },
@@ -108,6 +109,8 @@ export function normalize(input: unknown): State {
   if (!Array.isArray(bank.tx)) bank.tx = [];
   if (!bank.rules || typeof bank.rules !== 'object') bank.rules = {};
   if (!bank.ai || typeof bank.ai !== 'object') bank.ai = {};
+
+  if (!s.nordnet || typeof s.nordnet !== 'object' || Array.isArray(s.nordnet)) s.nordnet = {};
 
   // Fjernede funksjoner fra tidligere versjoner
   for (const k of ['stocks', 'an', 'autoF', 'autoFH']) delete (s as Loose)[k];

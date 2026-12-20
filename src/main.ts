@@ -17,6 +17,7 @@ import { budsjett } from './views/budsjett';
 import type { View, ViewContext } from './views/context';
 import { data, syncLabel } from './views/data';
 import { forbruk } from './views/forbruk';
+import { wizard, WIZARD_STEPS } from './views/wizard';
 import { formue } from './views/formue';
 import { maal } from './views/maal';
 import { oversikt } from './views/oversikt';
@@ -41,6 +42,37 @@ let dataMsg = '';
 let bankMsg = '';
 let lastView = '';
 let theme: Theme = 'system';
+
+/* ---------- Oppstartsveiviser ---------- */
+
+const WIZARD_KEY = 'oko-start';
+
+/** Første gang: ingen data, ingen synk, og veiviseren er ikke fullført eller lukket før. */
+function firstVisit(): boolean {
+  try {
+    return localStorage.getItem(WIZARD_KEY) !== '1' && S.ts === 0 && !localStorage.getItem('oko-sync');
+  } catch {
+    return false;
+  }
+}
+
+let wiz: number | null = firstVisit() ? 0 : null;
+let wizFocus = wiz !== null;
+
+function closeWizard(toOverview: boolean): void {
+  wiz = null;
+  try {
+    localStorage.setItem(WIZARD_KEY, '1');
+  } catch {
+    /* ignorert */
+  }
+  if (toOverview && location.hash !== '#oversikt') location.hash = 'oversikt';
+}
+
+function setWizard(step: number): void {
+  wiz = step;
+  wizFocus = true;
+}
 
 const root = document.getElementById('root')!;
 
@@ -157,6 +189,7 @@ function renderNow(): void {
   </div>
 </div></header>
 <main>${view(ctx)}</main>
+${wiz !== null ? wizard({ step: wiz, s: S, csvMsg, bankMsg, syncMsg: st.message, install: installState() }) : ''}
 <footer>Alle data lagres i din egen nettleser${st.code ? ' og synkes kryptert mellom enhetene dine' : ''}. Regneverktøy, ikke finansiell rådgivning.</footer>`;
 
   // Oppdaterer bare det som er endret, så feltet du skriver i beholder fokus, markør og tastatur
@@ -172,6 +205,14 @@ function renderNow(): void {
     },
   });
 
+  document.documentElement.classList.toggle('wz-open', wiz !== null);
+  if (wiz !== null && wizFocus) {
+    wizFocus = false;
+    const first = document.querySelector<HTMLElement>('.wz-body input[data-p], .wz-body [data-act="wzNext"]');
+    first?.focus({ preventScroll: true });
+    document.querySelector('.wz-body')?.scrollTo(0, 0);
+  }
+
   if (v !== lastView) {
     lastView = v;
     document.querySelector('nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -182,9 +223,9 @@ function renderNow(): void {
 
 function onChange(e: Event): void {
   const el = e.target as HTMLInputElement;
-  if (el.id === 'csv') return void importCsv(el);
+  if (el.id === 'csv' || el.id === 'csv-w') return void importCsv(el);
   if (el.id === 'bak') return void importBackup(el);
-  if (el.id === 'bankcsv') return void importBank(el);
+  if (el.id === 'bankcsv' || el.id === 'bankcsv-w') return void importBank(el);
   if ((el as HTMLElement).dataset.np) {
     notify.setFromInput(el);
     notify.schedulePush(SYNC_URL, render);
@@ -291,7 +332,7 @@ async function onClick(e: Event): Promise<void> {
       break;
     }
     case 'addw':
-      if (k === 'ask') S.worth.ask.push({ n: 'Ny konto', v: 0, dep: 0 });
+      if (k === 'ask') S.worth.ask.push({ n: 'Ny konto', v: 0, dep: 0, t: 'ASK' });
       else if (k === 'home') S.worth.home.push({ n: 'Bolig', v: 0, l: 0 });
       else if (k === 'assets' || k === 'debts') S.worth[k].push({ n: 'Ny linje', v: 0 });
       break;
@@ -312,6 +353,27 @@ async function onClick(e: Event): Promise<void> {
       break;
     case 'export':
       return exportBackup();
+    case 'wzNext':
+      if (wiz === null) return;
+      if (wiz >= WIZARD_STEPS - 1) closeWizard(true);
+      else setWizard(wiz + 1);
+      return render();
+    case 'wzBack':
+      if (wiz) setWizard(wiz - 1);
+      return render();
+    case 'wzClose':
+    case 'wzBackdrop':
+      closeWizard(false);
+      return render();
+    case 'wzOpen':
+      setWizard(0);
+      return render();
+    case 'wzJoin': {
+      const input = (document.getElementById('sync-code-w') as HTMLInputElement | null)?.value ?? '';
+      await runSync(() => sync.join(input));
+      if (sync.current.code) closeWizard(true);
+      return render();
+    }
     case 'notifyOn': {
       const done = notify.enable(SYNC_URL);
       render();
@@ -469,7 +531,8 @@ async function importCsv(el: HTMLInputElement): Promise<void> {
   if (!f) return;
   try {
     S.tx = parseNordnetCsv(await f.arrayBuffer());
-    csvMsg = `${S.tx.length} transaksjoner lest inn fra ${f.name}.`;
+    const accts = new Set(S.tx.map((t) => t.acct ?? '')).size;
+    csvMsg = `${S.tx.length} transaksjoner lest inn fra ${f.name}${accts > 1 ? `, fordelt på ${accts} kontoer. Sjekk kontotypene under Formue` : ''}.`;
     touch();
   } catch (err) {
     csvMsg = 'Kunne ikke lese filen. ' + (err instanceof Error ? err.message : '');
@@ -496,7 +559,13 @@ document.addEventListener('focusin', (e) => {
 document.addEventListener('click', (e) => void onClick(e));
 document.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement;
-  if (e.key === 'Enter' && el.id === 'sync-code') {
+  if (e.key === 'Escape' && wiz !== null) {
+    closeWizard(false);
+    render();
+  } else if (e.key === 'Enter' && el.id === 'sync-code-w') {
+    e.preventDefault();
+    document.querySelector<HTMLButtonElement>('[data-act="wzJoin"]')?.click();
+  } else if (e.key === 'Enter' && el.id === 'sync-code') {
     e.preventDefault();
     document.querySelector<HTMLButtonElement>('[data-act="syncJoin"]')?.click();
   } else if (e.key === 'Enter' && el instanceof HTMLInputElement && el.dataset.p) {

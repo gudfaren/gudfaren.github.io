@@ -1,5 +1,7 @@
 export interface Tx {
   id: number;
+  /** Kontonummeret i Nordnet («Portefølje»-kolonnen) */
+  acct?: string;
   d: string;
   ty: string;
   n: string;
@@ -63,9 +65,28 @@ export interface NamedValue {
   v: number;
 }
 
+/** Kontotyper hos Nordnet og andre forvaltere, med ulike skatteregler. */
+export type AccountKind = 'ASK' | 'IKZ' | 'AF' | 'IPS' | 'Annet';
+
 export interface FundAccount extends NamedValue {
   /** Innskudd, kan tas ut skattefritt */
   dep: number;
+  /** Kontotype, ASK hvis ikke satt */
+  t?: AccountKind;
+  /** Aksjeandel i prosent (IKZ og AF) */
+  eq?: number | null;
+}
+
+/** Innstillinger per Nordnet-konto fra CSV-fila, nøkkel er kontonummeret. */
+export interface NordnetAccount {
+  /** Eget navn, tomt gir standardnavn */
+  n: string;
+  /** Valgt kontotype, null betyr at gjettet type brukes */
+  t: AccountKind | null;
+  /** Innskudd overstyrt for hånd, null betyr utregnet fra fila */
+  dep: number | null;
+  /** Aksjeandel i prosent, null betyr 100 */
+  eq: number | null;
 }
 
 export interface Home extends NamedValue {
@@ -140,6 +161,7 @@ export interface State {
   hist: HistoryPoint[];
   worth: Worth;
   bank: Bank;
+  nordnet: Record<string, NordnetAccount>;
 }
 
 export interface PortfolioRow {
@@ -155,7 +177,22 @@ export interface PortfolioRow {
   gain: number;
 }
 
+/** Én Nordnet-konto regnet ut fra transaksjonene. */
+export interface AccountPortfolio {
+  acct: string;
+  cash: number;
+  funds: number;
+  total: number;
+  /** Netto innskudd (innskudd minus uttak) i fila */
+  dep: number;
+  unreal: number;
+  /** Kontotype gjettet fra transaksjonene, null hvis ukjent */
+  guess: AccountKind | null;
+  count: number;
+}
+
 export interface Portfolio {
+  accounts: AccountPortfolio[];
   cash: number;
   real: number;
   fees: number;
@@ -211,6 +248,10 @@ export interface GoalSummary {
 }
 
 export interface WorthSummary {
+  /** Nordnet-kontoer som ikke er pensjon */
+  nn: number;
+  /** Pensjonskontoer (IPS), låst til pensjonsalder */
+  pens: number;
   bank: number;
   ask: number;
   dep: number;

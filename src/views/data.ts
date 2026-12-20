@@ -73,4 +73,4 @@ ${syncCard(sync)}
 <p class="note">Uten synk ligger alt bare i denne nettleseren. Last ned en sikkerhetskopi innimellom, eller for å flytte dataene uten synk.</p>
 <p class="actions"><button data-act="export">Last ned sikkerhetskopi</button><label class="btn ghost" for="bak">Gjenopprett fra fil</label><input type="file" id="bak" accept=".json,application/json" class="sr"><button class="ghost danger" data-act="reset">Slett alle data</button></p>
 <p class="note" role="status">${esc(dataMsg)}</p></div>
-<div class="card"><h3>Tips</h3>${TIPS.map((x, i) => `<div class="tip"><span class="n">${String(i + 1).padStart(2, '0')}</span><p>${x}</p></div>`).join('')}</div>`;
+<div class="card"><div class="row"><h3>Tips</h3><button class="ghost" data-act="wzOpen">Vis oppstartsveiviseren</button></div>${TIPS.map((x, i) => `<div class="tip"><span class="n">${String(i + 1).padStart(2, '0')}</span><p>${x}</p></div>`).join('')}</div>`;
