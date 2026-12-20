@@ -3,6 +3,7 @@ import morphdom from 'morphdom';
 import { categorizeWithAI } from './bank/categorize';
 import { mergeBankTx, parseNordeaCsv } from './bank/nordea';
 import { initPwa, installState, promptInstall } from './pwa';
+import { beginCharts, mountCharts } from './ui/charts';
 import * as notify from './notify';
 import { budget, switchBudgetMode } from './calc/budget';
 import { goal } from './calc/goal';
@@ -172,6 +173,7 @@ function renderNow(): void {
   const view = TABS.find(([k]) => k === v)![2];
   const st = sync.current;
 
+  beginCharts();
   const html = `<header><div class="bar">
   <a class="mark" href="#oversikt" aria-label="Min økonomi">økonomi.</a>
   <nav aria-label="Faner">${TABS.map(([k, label]) => `<a href="#${k}"${k === v ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
@@ -198,6 +200,11 @@ ${wiz !== null ? wizard({ step: wiz, s: S, csvMsg, bankMsg, syncMsg: st.message,
   next.innerHTML = html;
   morphdom(root, next, {
     onBeforeElUpdated(from, to) {
+      // Grafene eier sitt eget canvas; Chart.js oppdaterer innholdet i mountCharts()
+      if (from instanceof HTMLCanvasElement && to instanceof HTMLCanvasElement && from.dataset.chart === to.dataset.chart) {
+        from.setAttribute('aria-label', to.getAttribute('aria-label') ?? '');
+        return false;
+      }
       if (from === document.activeElement && (from instanceof HTMLInputElement || from instanceof HTMLSelectElement)) {
         if (from instanceof HTMLInputElement && to instanceof HTMLInputElement && from.type !== 'checkbox') to.value = from.value;
       }
@@ -205,6 +212,7 @@ ${wiz !== null ? wizard({ step: wiz, s: S, csvMsg, bankMsg, syncMsg: st.message,
     },
   });
 
+  mountCharts();
   document.documentElement.classList.toggle('wz-open', wiz !== null);
   keyboardOverlay(wiz !== null);
   if (wiz !== null && wizFocus) {
@@ -693,7 +701,10 @@ window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
 });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  applyTheme();
+  render();
+});
 
 applyTheme();
 render();

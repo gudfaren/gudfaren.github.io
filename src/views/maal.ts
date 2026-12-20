@@ -1,4 +1,4 @@
-import { kr, mill, pc, signClass } from '../format';
+import { esc, kr, mill, pc } from '../format';
 import { goalChart } from '../ui/charts';
 import { checkbox, field, ghostButton, kpi, monthInput, numInput, removeButton, table, td, textInput } from '../ui/components';
 import type { BudgetSummary, State } from '../types';
@@ -45,6 +45,7 @@ function savingsGoals(s: State, B: BudgetSummary): string {
 export const maal: View = ({ s, M }) => {
   const { B, G } = M;
   const g = s.goal;
+  const goalCat = s.budget.cats.find((c) => c.g)?.n;
   const years = G.rows
     .map(
       (r) =>
@@ -52,15 +53,15 @@ export const maal: View = ({ s, M }) => {
     )
     .join('');
 
-  return `<div class="row"><h2>${mill(g.target)} etter skatt ved ${g.age}</h2>${goalPill(G)}</div>
+  return `<div class="row"><h2>${mill(g.target)} etter skatt ved ${g.age}${g.real ? ', i dagens kroner' : ''}</h2>${goalPill(G)}</div>
 <div class="grid g4">
   ${kpi('Prognose etter skatt', kr(G.R.net), `Før skatt ${kr(G.R.pre)}`)}
-  ${kpi('Gap mot målet', kr(G.gap), `Mål ${kr(G.T)}`, signClass(G.gap))}
+  ${G.gap >= 0 ? kpi('Over målet', kr(G.gap), `Prognosen er høyere enn målet på ${kr(G.T)}`) : kpi('Mangler', kr(-G.gap), `Prognosen er lavere enn målet på ${kr(G.T)}`)}
   ${kpi('Nødvendig sparing', `${kr(G.need)} / mnd`, `Du sparer ${kr(G.m)} / mnd`)}
   ${kpi('I dagens kroneverdi', kr(G.R.real), `Med ${pc(g.infl)} inflasjon`)}
 </div>
 <div class="grid g32">
-  <div class="card"><h3>Prognose</h3>${goalChart(G, g.age)}
+  <div class="card"><h3>Prognose</h3>${goalChart('goal', G, g.age)}
     <p class="note mt-s">Med 4 %-regelen kan ${mill(G.R.net)} gi rundt <b>${kr((G.R.net * 0.04) / 12)} i måneden</b>, eller ${kr((G.R.real * 0.04) / 12)} i dagens kroner, uten at pengene tar slutt over tid.</p>
   </div>
   <div class="card"><h3>Forutsetninger</h3>
@@ -70,11 +71,12 @@ export const maal: View = ({ s, M }) => {
     ${field('Forventet avkastning', 'goal.ret', g.ret, 'Nominell, per år', '%')}
     ${field('Årlig økning i sparing', 'goal.growth', g.growth, '', '%')}
     ${field('Inflasjon', 'goal.infl', g.infl, '', '%')}
-    ${field('Skatt på gevinst', 'goal.tax', g.tax, 'Aksjeinntekt 2026', '%')}
+    ${field('Skatt på gevinst', 'goal.tax', g.tax, 'Aksjer og aksjefond 2026. Brukes også under Formue', '%')}
     ${checkbox('goal.real', g.real, 'Målet er i dagens kroneverdi')}
     ${checkbox('goal.useB', g.useB, 'Hent sparebeløp fra budsjettet')}
-    ${g.useB ? '' : field('Sparing per måned', 'goal.monthly', g.monthly, '', 'kr')}
-    ${checkbox('goal.useP', g.useP, 'Bruk dagens portefølje som startkapital')}
+    ${g.useB ? `<p class="note">Bruker posten merket som langsiktig sparing i budsjettet${goalCat ? ` («${esc(goalCat)}»)` : ''}: <b>${kr(B.goalKr)} / mnd</b>.${goalCat ? '' : ' Ingen post er merket, så beløpet er 0. Slå av og skriv inn beløpet selv.'}</p>` : field('Sparing per måned', 'goal.monthly', g.monthly, '', 'kr')}
+    ${checkbox('goal.useP', g.useP, 'Bruk Nordnet-porteføljen som startkapital')}
+    ${g.useP ? `<p class="note">Startkapital ${kr(G.start)}, av dette regnes ${kr(G.basis)} som egne innskudd som tas ut skattefritt.</p>` : ''}
     ${g.useP ? '' : field('Startkapital', 'goal.start', g.start, 'Sett 0 hvis fondene skal til bolig', 'kr') + field('Herav egne innskudd', 'goal.basis', g.basis, 'Skattefri del', 'kr')}
   </div>
 </div>

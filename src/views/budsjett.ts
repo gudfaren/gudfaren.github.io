@@ -1,9 +1,33 @@
-import { esc, kr, pc, signClass } from '../format';
+import { kr, monthLabel, pc, signClass } from '../format';
+import { SOFT, spendTrendChart } from '../ui/charts';
 import { actualFor, budgetFor } from '../calc/budget';
-import { summarize } from '../bank/categorize';
+import { monthsWithData, summarize } from '../bank/categorize';
 import { checkbox, field, ghostButton, kpi, monthInput, numInput, readField, removeButton, segmented, table, td, textInput } from '../ui/components';
 import { budgetBars } from './oversikt';
 import type { View } from './context';
+
+/**
+ * Forbruk per måned mot budsjettet. Vises bare når det finnes banktall for minst to måneder,
+ * ellers sier grafen ingenting. Sparing holdes utenfor på begge sider, så overføringer
+ * til fond ikke ser ut som forbruk.
+ */
+function trendCard(s: Parameters<View>[0]['s'], B: Parameters<View>[0]['M']['B']): string {
+  const months = monthsWithData(s).slice(0, 6).reverse();
+  if (months.length < 2) return '';
+  const spendCats = s.budget.cats.filter((c) => !c.s);
+  const budget = spendCats.reduce((a, c) => a + budgetFor(s, c, B.base), 0);
+  if (budget <= 0) return '';
+  const data = months.map((m) => {
+    const sum = summarize(s, m);
+    return { m, spent: spendCats.reduce((a, c) => a + (sum.spent[c.n] ?? 0), 0) };
+  });
+  const avg = data.reduce((a, x) => a + x.spent, 0) / data.length;
+  const over = data.filter((x) => x.spent > budget).length;
+  return `<div class="card"><div class="row"><h3>Forbruk per måned</h3><span class="muted sm">Snitt ${kr(avg)} · budsjett ${kr(budget)}</span></div>
+${spendTrendChart('bud-trend', data, budget)}
+<div class="legend"><span><b style="background:${SOFT.sage}"></b>Brukt</span><span><b style="background:${SOFT.rose}"></b>Over budsjett</span><span><b class="dash"></b>Budsjett for forbruk</span></div>
+<p class="note mt-s">Fra banktransaksjonene under Forbruk. Bare forbruksposter er med, ikke sparing. ${over ? `Over budsjettet i ${over} av ${data.length} måneder.` : `Innenfor budsjettet alle ${data.length} månedene.`}${months.length && months[months.length - 1] === new Date().toISOString().slice(0, 7) ? ' Inneværende måned er ikke ferdig ennå.' : ''}</p></div>`;
+}
 
 export const budsjett: View = ({ s, M }) => {
   const B = M.B;
@@ -45,14 +69,14 @@ export const budsjett: View = ({ s, M }) => {
       ? '<span class="pill pos">Fordelingen summerer til 100 %</span>'
       : `<span class="pill neg">Fordelingen summerer til ${pc(B.pct)} – juster til 100 %</span>`;
 
-  const grossHint = bg.brutto > 0 && bg.netto > 0 ? `Trekk ca. ${pc((1 - bg.netto / bg.brutto) * 100, 0)}. Bare til logg` : 'Bare til logg, brukes ikke i budsjettet';
+  const grossHint = bg.brutto > 0 && bg.netto > 0 ? `Skattetrekk ca. ${pc((1 - bg.netto / bg.brutto) * 100, 0)}. Brukes ikke i utregningene` : 'Valgfritt. Brukes ikke i utregningene, bare til å vise skattetrekket';
 
   return `<div class="row"><h2>Budsjett</h2>${status}</div>
 <div class="grid g4">
   ${kpi('Til fordeling', `${kr(B.net)} / mnd`, B.vr ? `Herav variabelt ${kr(B.vr)}` : 'Fast inntekt')}
   ${kpi('Sparing og investering', `${kr(B.saveKr)} / mnd`, `${pc(B.save, 0)} sparerate`)}
   ${kpi('Til det langsiktige målet', `${kr(B.goalKr)} / mnd`)}
-  ${kpi(`Brukt i ${esc(bg.month)}`, kr(spent), `av ${kr(B.sum)} budsjettert`)}
+  ${kpi(`Brukt i ${monthLabel(bg.month)}`, kr(spent), `av ${kr(B.sum)} budsjettert, sparing medregnet`)}
 </div>
 <div class="grid g32">
   <div class="card">
@@ -76,5 +100,6 @@ export const budsjett: View = ({ s, M }) => {
     <p class="note mt-s">${kroner ? '' : 'Prosentene regnes av fast inntekt. Variable inntekter kommer i tillegg og står som ufordelt. '}Posten «Langsiktig investering» brukes som sparing mot målet under Mål.</p>
   </div>
 </div>
-<div class="card"><h3>Forbruk mot budsjett</h3>${budgetBars(s, B)}</div>`;
+<div class="card"><div class="row"><h3>Brukt mot budsjett · ${monthLabel(bg.month)}</h3><span class="legend inline"><span><b style="background:${SOFT.sage}"></b>Innenfor</span><span><b style="background:${SOFT.rose}"></b>Over budsjett</span></span></div>${budgetBars(s, B, 'bud-cats')}</div>
+${trendCard(s, B)}`;
 };

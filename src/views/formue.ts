@@ -1,7 +1,7 @@
 import { kr, monthLabel, pc, signClass } from '../format';
 import { KINDS_SHORT as KINDS, taxableGain, taxOnWithdrawal, usesEquityShare } from '../calc/tax';
 import { nordnetAccounts } from '../calc/worth';
-import { historyChart, stackBar } from '../ui/charts';
+import { historyChart, shareChart } from '../ui/charts';
 import { ghostButton, kpi, numInput, readField, removeButton, selectInput, table, td, textInput } from '../ui/components';
 import type { Model, State } from '../types';
 import type { View } from './context';
@@ -28,7 +28,7 @@ function historyCard(s: State): string {
       return `<tr><td>${monthLabel(p.m)}</td><td class="b">${kr(p.net)}</td><td>${kr(p.liq)}</td><td>${kr(p.hv)}</td><td>${kr(p.debt)}</td><td>${removeButton('delhist', i, 'Fjern måned')}</td></tr>`;
     })
     .join('');
-  return `<div class="card">${head}${historyChart(h)}
+  return `<div class="card">${head}${historyChart('worth-hist', h)}
 <details class="mt-s"><summary>Alle måneder</summary>${table(['Måned', 'Netto formue', 'Likvide', 'Bolig', 'Gjeld', ''], rows)}</details>
 <p class="note mt-s">Ett punkt per måned lagres automatisk når du endrer tall.</p></div>`;
 }
@@ -130,17 +130,19 @@ export const formue: View = ({ s, M }) => {
   ${kpi('Gjeld', kr(W.debt), W.hl > 0 ? `Herav boliglån ${kr(W.hl)}` : '')}
 </div>
 <div class="card"><div class="row"><h3>Likvid og ikke likvid</h3><span class="muted sm">Buffer ${expenses > 0 ? (buffer / expenses).toLocaleString('nb-NO', { maximumFractionDigits: 1 }) + ' mnd' : '–'} · sparekonto delt på månedlige utgifter</span></div>
-  ${stackBar(
-    [
-      { label: 'Likvide', value: W.liq, color: 'var(--ink)' },
-      { label: 'Pensjon', value: W.pens, color: 'var(--muted)' },
-      { label: 'Bolig', value: W.hv, color: 'var(--accent)' },
-    ],
-    W.a,
-  )}
-  <div class="legend"><span><b style="background:var(--ink)"></b>Likvide midler · ${kr(W.liq)}</span>${
-    W.pens > 0 ? `<span><b style="background:var(--muted)"></b>Pensjon, låst · ${kr(W.pens)}</span>` : ''
-  }<span><b style="background:var(--accent)"></b>Bolig, ikke likvid · ${kr(W.hv)}</span></div>
+  ${
+    W.a > 0
+      ? shareChart(
+          'worth-split',
+          [
+            { label: `Likvide midler, ${kr(W.liq)}`, value: W.liq },
+            { label: `Bolig, ikke likvid, ${kr(W.hv)}`, value: W.hv },
+            { label: `Pensjon, låst, ${kr(W.pens)}`, value: W.pens },
+          ],
+          'Fordeling av eiendeler',
+        )
+      : '<p class="note">Legg inn kontoer, fond eller bolig under, så ser du fordelingen her.</p>'
+  }
 </div>
 <div class="grid g2">
   <div class="card"><h3>Bank og kontanter</h3>${s.tx.length ? readField('Nordnet', kr(P.total), 'Fordelt på kontoer under') : ''}${list('assets')}${ghostButton('addw', 'Legg til konto', ' data-k="assets"')}</div>

@@ -2,6 +2,7 @@ import { aiPendingCount, categorize, categoryOptions, merchantGroups, monthsWith
 import { budgetFor } from '../calc/budget';
 import { date, esc, kr, monthLabel, signClass } from '../format';
 import { kpi, table, td } from '../ui/components';
+import { budgetChart, SOFT } from '../ui/charts';
 import type { View } from './context';
 
 function select(key: string, current: string, options: string[], label: string): string {
@@ -39,14 +40,10 @@ export const forbruk: View = ({ s, M, bankMsg }) => {
   const needHelp = groups.filter((g) => g.cat === UNKNOWN);
   const pendingAi = aiPendingCount(s);
 
-  const bars = s.budget.cats
-    .map((c) => {
-      const used = sum.spent[c.n] ?? 0;
-      const bud = budgetFor(s, c, M.B.base);
-      const w = bud ? Math.min(100, (used / bud) * 100) : used > 0 ? 100 : 0;
-      return `<div class="brow"><span>${esc(c.n)}</span><span class="t"><i class="${used > bud ? 'over' : ''}" style="width:${w.toFixed(1)}%"></i></span><span class="num muted">${kr(used)} / ${kr(bud)}</span></div>`;
-    })
-    .join('');
+  const bars = budgetChart(
+    'spend-cats',
+    s.budget.cats.map((c) => ({ n: c.n, bud: budgetFor(s, c, M.B.base), act: sum.spent[c.n] ?? 0 })),
+  );
 
   const monthTx = s.bank.tx.filter((t) => t.d.startsWith(month));
   const all = !!s.ui.allBankTx;
@@ -78,7 +75,7 @@ ${table(['Mottaker', 'Sum', 'Kategori'], (s.ui.allHelp ? needHelp : needHelp.sli
   ${kpi('Ikke kategorisert', kr(sum.unknown), sum.unknown ? 'Velg kategori under' : 'Alt er sortert', sum.unknown ? 'warn-t' : '')}
   ${kpi('Transaksjoner', String(monthTx.length), `${s.bank.tx.length} totalt`)}
 </div>
-<div class="card"><h3>Forbruk mot budsjett</h3><div class="bars">${bars}</div><p class="note mt-s">Dette fylles automatisk inn som «Faktisk» i budsjettet, med mindre du skriver et eget tall der.</p></div>
+<div class="card"><div class="row"><h3>Brukt mot budsjett · ${monthLabel(month)}</h3><span class="legend inline"><span><b style="background:${SOFT.sage}"></b>Innenfor</span><span><b style="background:${SOFT.rose}"></b>Over budsjett</span></span></div>${bars}<p class="note mt-s">Dette fylles automatisk inn som «Faktisk» i budsjettet, med mindre du skriver et eget tall der.</p></div>
 ${helpCard}
 <div class="card"><details><summary>Alle mottakere (${groups.length})</summary>${table(['Mottaker', 'Sum', 'Kategori'], groups.map((g) => groupRow(g, options)).join(''), { stack: true })}</details></div>
 <div class="card"><div class="row"><h3>Transaksjoner i ${monthLabel(month)}</h3>${monthTx.length > 25 ? `<button class="ghost" data-act="allbanktx">${all ? 'Vis færre' : `Vis alle ${monthTx.length}`}</button>` : ''}</div>

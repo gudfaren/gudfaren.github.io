@@ -242,6 +242,8 @@ export interface GoalSummary {
   need: number;
   m: number;
   start: number;
+  /** Egne innskudd i startkapitalen, skattefritt ved uttak */
+  basis: number;
   gap: number;
   now: number;
   age0: number;

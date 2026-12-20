@@ -7,7 +7,8 @@ import type { BudgetSummary, GoalRow, GoalSummary, Portfolio, State } from '../t
 export function goal(s: State, P: Portfolio, B: BudgetSummary): GoalSummary {
   const g = s.goal;
   const start = g.useP ? P.total : g.start;
-  const basis = g.useP ? P.total : Math.min(g.basis, start);
+  // Bare egne innskudd er skattefrie ved uttak; dagens gevinst i porteføljen skal også skattes
+  const basis = g.useP ? Math.max(0, Math.min(start, P.dep + P.wd)) : Math.min(g.basis, start);
   const m = g.useB ? B.goalKr : g.monthly;
   const r = g.ret / 100;
   const gr = g.growth / 100;
@@ -44,5 +45,5 @@ export function goal(s: State, P: Portfolio, B: BudgetSummary): GoalSummary {
 
   const R = rows[N]!;
   const need = Math.max(0, (T - (1 - t) * start * Math.pow(1 + r, N) - t * basis) / ((1 - t) * R.k + t * R.l));
-  return { rows, N, T, R, need, m, start, gap: R.net - T, now: T ? start / T : 0, age0 };
+  return { rows, N, T, R, need, m, start, basis, gap: R.net - T, now: T ? start / T : 0, age0 };
 }
