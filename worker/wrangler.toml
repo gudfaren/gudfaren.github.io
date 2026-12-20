@@ -1,0 +1,8 @@
+name = "minokonomi-sync"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "minokonomi"
+database_id = "8db7c6e8-4195-4d4e-85ed-1e81351e5fed"

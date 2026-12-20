@@ -1,0 +1,207 @@
+export interface Tx {
+  id: number;
+  d: string;
+  ty: string;
+  n: string;
+  isin: string;
+  txt: string;
+  q: number;
+  px: number;
+  fee: number;
+  amt: number;
+  res: number;
+  tot: number;
+  bal: number | null;
+}
+
+export interface BudgetCategory {
+  n: string;
+  /** Andel av fast inntekt i prosent (prosentmodus) */
+  p: number;
+  /** Fast beløp i kroner (kronemodus) */
+  k?: number;
+  /** Teller som sparing */
+  s?: 1;
+  /** Teller som sparing mot det langsiktige målet */
+  g?: 1;
+}
+
+export type BudgetMode = 'pct' | 'kr';
+
+export interface Budget {
+  brutto: number;
+  netto: number;
+  stipend: number;
+  leie: number;
+  andre: number;
+  var: number;
+  useVar: boolean;
+  mode: BudgetMode;
+  month: string;
+  actual: Record<string, Record<number, number>>;
+  cats: BudgetCategory[];
+}
+
+export interface Goal {
+  born: number;
+  age: number;
+  target: number;
+  ret: number;
+  growth: number;
+  infl: number;
+  tax: number;
+  real: boolean;
+  useB: boolean;
+  monthly: number;
+  useP: boolean;
+  start: number;
+  basis: number;
+}
+
+export interface NamedValue {
+  n: string;
+  v: number;
+}
+
+export interface FundAccount extends NamedValue {
+  /** Innskudd, kan tas ut skattefritt */
+  dep: number;
+}
+
+export interface Home extends NamedValue {
+  /** Lån */
+  l: number;
+}
+
+export interface Worth {
+  ask: FundAccount[];
+  home: Home[];
+  assets: NamedValue[];
+  debts: NamedValue[];
+}
+
+export interface SavingsGoal {
+  n: string;
+  /** Mål */
+  t: number;
+  /** Spart */
+  h: number;
+  /** Ferdig til, YYYY-MM */
+  d: string;
+}
+
+export interface HistoryPoint {
+  m: string;
+  net: number;
+  liq: number;
+  hv: number;
+  debt: number;
+}
+
+export interface UiState {
+  allTx?: boolean;
+}
+
+export interface State {
+  v: number;
+  ts: number;
+  tx: Tx[];
+  manual: Record<string, number | null>;
+  ui: UiState;
+  budget: Budget;
+  goal: Goal;
+  saves: SavingsGoal[];
+  hist: HistoryPoint[];
+  worth: Worth;
+}
+
+export interface PortfolioRow {
+  name: string;
+  isin: string;
+  u: number;
+  cost: number;
+  est: boolean;
+  real: number;
+  px: number;
+  price: number;
+  val: number;
+  gain: number;
+}
+
+export interface Portfolio {
+  cash: number;
+  real: number;
+  fees: number;
+  dep: number;
+  wd: number;
+  plat: number;
+  ins: number;
+  ret: number;
+  first: string | null;
+  last: string | null;
+  rows: PortfolioRow[];
+  funds: number;
+  unreal: number;
+  total: number;
+  cost: number;
+}
+
+export interface BudgetSummary {
+  base: number;
+  vr: number;
+  net: number;
+  sum: number;
+  pct: number;
+  saveKr: number;
+  save: number;
+  goalKr: number;
+  left: number;
+}
+
+export interface GoalRow {
+  age: number;
+  c?: number;
+  pre: number;
+  dep: number;
+  k: number;
+  l: number;
+  tax: number;
+  net: number;
+  real: number;
+}
+
+export interface GoalSummary {
+  rows: GoalRow[];
+  N: number;
+  T: number;
+  R: GoalRow;
+  need: number;
+  m: number;
+  start: number;
+  gap: number;
+  now: number;
+  age0: number;
+}
+
+export interface WorthSummary {
+  bank: number;
+  ask: number;
+  dep: number;
+  tax: number;
+  hv: number;
+  hl: number;
+  d: number;
+  liq: number;
+  a: number;
+  debt: number;
+  net: number;
+  netTax: number;
+  eq: number;
+}
+
+export interface Model {
+  P: Portfolio;
+  B: BudgetSummary;
+  G: GoalSummary;
+  W: WorthSummary;
+}

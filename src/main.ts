@@ -1,0 +1,360 @@
+import './styles.css';
+import { budget, switchBudgetMode } from './calc/budget';
+import { goal } from './calc/goal';
+import { portfolio } from './calc/portfolio';
+import { snapshot, worth } from './calc/worth';
+import { parseNordnetCsv } from './csv';
+import { esc, liveFormat, NO_GROUPING, parseNum } from './format';
+import { clearLocal, defaults, loadLocal, normalize, saveLocal, setPath } from './state';
+import { SyncEngine, type SyncStatus } from './sync';
+import type { Model, State } from './types';
+import { budsjett } from './views/budsjett';
+import type { View, ViewContext } from './views/context';
+import { data, syncLabel } from './views/data';
+import { formue } from './views/formue';
+import { maal } from './views/maal';
+import { oversikt } from './views/oversikt';
+import { portefolje } from './views/portefolje';
+
+type Theme = 'system' | 'light' | 'dark';
+
+const TABS: [string, string, View][] = [
+  ['oversikt', 'Oversikt', oversikt],
+  ['portefolje', 'Portefølje', portefolje],
+  ['budsjett', 'Budsjett', budsjett],
+  ['maal', 'Mål', maal],
+  ['formue', 'Formue', formue],
+  ['data', 'Data', data],
+];
+const ALIASES: Record<string, string> = { tips: 'data' };
+
+let S: State = loadLocal();
+let csvMsg = '';
+let dataMsg = '';
+let theme: Theme = 'system';
+
+const root = document.getElementById('root')!;
+
+const sync = new SyncEngine({
+  getState: () => S,
+  applyRemote: (d) => {
+    S = normalize(d);
+    saveLocal(S);
+    render();
+  },
+  onStatus: () => renderStatus(),
+});
+
+/* ---------- Tema ---------- */
+
+try {
+  theme = (localStorage.getItem('oko-theme') as Theme) || 'system';
+} catch {
+  /* ignorert */
+}
+
+function applyTheme(): void {
+  const r = document.documentElement;
+  if (theme === 'system') r.removeAttribute('data-theme');
+  else r.setAttribute('data-theme', theme);
+  const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#17171A' : '#FFFFFF');
+}
+
+/* ---------- Modell og lagring ---------- */
+
+function model(): Model {
+  const P = portfolio(S);
+  const B = budget(S);
+  const G = goal(S, P, B);
+  const W = worth(S, P);
+  return { P, B, G, W };
+}
+
+/** Kalles etter hver endring: lagrer lokalt, logger månedens formue og planlegger synk. */
+function touch(): void {
+  snapshot(S, worth(S, portfolio(S)));
+  S.ts = Date.now();
+  if (!saveLocal(S)) dataMsg = 'Kunne ikke lagre. Nettleseren blokkerer lagring, for eksempel i privat modus.';
+  sync.schedulePush();
+}
+
+/* ---------- Visning ---------- */
+
+function currentView(): string {
+  const h = location.hash.replace('#', '');
+  const key = ALIASES[h] ?? h;
+  return TABS.some(([k]) => k === key) ? key : 'oversikt';
+}
+
+function statusText(st: SyncStatus): string {
+  return st.code ? syncLabel(st) : 'Lagret i nettleseren';
+}
+
+function renderStatus(): void {
+  const st = sync.current;
+  const el = document.getElementById('status');
+  if (el) {
+    el.textContent = statusText(st);
+    el.dataset.phase = st.code ? st.phase : 'local';
+  }
+  if (currentView() === 'data') render();
+}
+
+function render(): void {
+  const active = document.activeElement as HTMLInputElement | null;
+  const focusId = active?.id;
+  const caret = active && 'selectionStart' in active ? active.selectionStart : null;
+
+  const v = currentView();
+  const ctx: ViewContext = { s: S, M: model(), csvMsg, dataMsg, sync: sync.current };
+  const view = TABS.find(([k]) => k === v)![2];
+  const st = sync.current;
+
+  root.innerHTML = `<header><div class="bar">
+  <a class="mark" href="#oversikt" aria-label="Min økonomi">økonomi.</a>
+  <nav aria-label="Faner">${TABS.map(([k, label]) => `<a href="#${k}"${k === v ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+  <div class="tools">
+    <div class="theme seg" role="group" aria-label="Fargemodus">${(
+      [
+        ['system', 'Auto'],
+        ['light', 'Lys'],
+        ['dark', 'Mørk'],
+      ] as const
+    )
+      .map(([k, l]) => `<button data-act="theme" data-k="${k}"${theme === k ? ' class="on" aria-pressed="true"' : ''}>${l}</button>`)
+      .join('')}</div>
+    <span class="status" id="status" role="status" data-phase="${st.code ? st.phase : 'local'}">${esc(statusText(st))}</span>
+  </div>
+</div></header>
+<main>${view(ctx)}</main>
+<footer>Alle data lagres i din egen nettleser${st.code ? ' og synkes kryptert mellom enhetene dine' : ''}. Regneverktøy, ikke finansiell rådgivning.</footer>`;
+
+  // Beholder fokus og markør etter omtegning, slik at man kan tabbe og trykke videre mellom felt.
+  if (focusId) {
+    const el = document.getElementById(focusId) as HTMLInputElement | null;
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (caret != null && el.type === 'text') {
+        try {
+          const end = el.value.length;
+          el.setSelectionRange(Math.min(caret, end), Math.min(caret, end));
+        } catch {
+          /* ignorert */
+        }
+      }
+    }
+  }
+  document.querySelector('nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* ---------- Hendelser ---------- */
+
+function onChange(e: Event): void {
+  const el = e.target as HTMLInputElement;
+  if (el.id === 'csv') return void importCsv(el);
+  if (el.id === 'bak') return void importBackup(el);
+  const path = el.dataset.p;
+  if (!path) return;
+
+  let value: unknown;
+  if (el.type === 'checkbox') value = el.checked;
+  else if (el.dataset.t === 's') value = el.value;
+  else if (el.dataset.opt && el.value.trim() === '') value = null;
+  else value = parseNum(el.value);
+
+  setPath(S, path, value);
+  touch();
+  render();
+}
+
+function onInput(e: Event): void {
+  const el = e.target as HTMLInputElement;
+  if (el.getAttribute('inputmode') === 'decimal' && el.dataset.p && !NO_GROUPING.test(el.dataset.p)) liveFormat(el);
+}
+
+async function onClick(e: Event): Promise<void> {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act!;
+  const i = Number(b.dataset.i);
+  const k = b.dataset.k ?? '';
+
+  switch (act) {
+    case 'theme':
+      theme = k as Theme;
+      try {
+        localStorage.setItem('oko-theme', theme);
+      } catch {
+        /* ignorert */
+      }
+      applyTheme();
+      return render();
+    case 'alltx':
+      S.ui.allTx = !S.ui.allTx;
+      return render();
+    case 'bmode':
+      switchBudgetMode(S, k as 'pct' | 'kr');
+      break;
+    case 'addcat':
+      S.budget.cats.push({ n: 'Ny post', p: 0, k: 0 });
+      break;
+    case 'delcat': {
+      S.budget.cats.splice(i, 1);
+      // Flytter faktisk forbruk slik at det følger postene etter den som ble fjernet
+      for (const m of Object.keys(S.budget.actual)) {
+        const old = S.budget.actual[m]!;
+        const next: Record<number, number> = {};
+        for (const [key, val] of Object.entries(old)) {
+          const n = Number(key);
+          if (n < i) next[n] = val;
+          else if (n > i) next[n - 1] = val;
+        }
+        S.budget.actual[m] = next;
+      }
+      break;
+    }
+    case 'addw':
+      if (k === 'ask') S.worth.ask.push({ n: 'Ny konto', v: 0, dep: 0 });
+      else if (k === 'home') S.worth.home.push({ n: 'Bolig', v: 0, l: 0 });
+      else if (k === 'assets' || k === 'debts') S.worth[k].push({ n: 'Ny linje', v: 0 });
+      break;
+    case 'delw':
+      if (k === 'ask' || k === 'home' || k === 'assets' || k === 'debts') S.worth[k].splice(i, 1);
+      break;
+    case 'delhist':
+      S.hist.splice(i, 1);
+      break;
+    case 'addsave': {
+      const d = new Date();
+      d.setMonth(d.getMonth() + 12);
+      S.saves.push({ n: 'Nytt sparemål', t: 0, h: 0, d: d.toISOString().slice(0, 7) });
+      break;
+    }
+    case 'delsave':
+      S.saves.splice(i, 1);
+      break;
+    case 'export':
+      return exportBackup();
+    case 'reset':
+      if (!confirm('Slette alle data på denne siden i denne nettleseren? Dette kan ikke angres uten sikkerhetskopi.')) return;
+      clearLocal();
+      S = defaults();
+      dataMsg = 'Alle data på denne enheten er slettet.';
+      if (sync.current.code) touch();
+      return render();
+    case 'syncCreate':
+      return runSync(async () => {
+        await sync.create();
+      });
+    case 'syncJoin': {
+      const input = (document.getElementById('sync-code') as HTMLInputElement | null)?.value ?? '';
+      const hasData = S.ts > 0;
+      if (hasData && !confirm('Dataene på denne enheten erstattes med dataene som er synket med koden. Fortsette?')) return;
+      return runSync(() => sync.join(input));
+    }
+    case 'syncNow':
+      return runSync(() => sync.sync());
+    case 'syncCopy':
+      try {
+        await navigator.clipboard.writeText(sync.current.code ?? '');
+        b.textContent = 'Kopiert';
+        setTimeout(() => (b.textContent = 'Kopier'), 1500);
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('sync-code-show')!);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(range);
+      }
+      return;
+    case 'syncOff':
+      if (!confirm('Slå av synk på denne enheten? Dataene her og på serveren beholdes, og du kan koble til igjen med koden.')) return;
+      sync.disable();
+      return render();
+    case 'syncDelete':
+      if (!confirm('Slette de synkede dataene på serveren? Andre enheter slutter å synke, men dataene på hver enhet beholdes.')) return;
+      return runSync(() => sync.destroy());
+    default:
+      return;
+  }
+  touch();
+  render();
+}
+
+async function runSync(task: () => Promise<void>): Promise<void> {
+  try {
+    await task();
+  } catch (e) {
+    sync.note(e instanceof Error ? e.message : 'Noe gikk galt.');
+  }
+  render();
+}
+
+function exportBackup(): void {
+  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `min-okonomi-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  dataMsg = 'Sikkerhetskopien er lastet ned.';
+  render();
+}
+
+async function importBackup(el: HTMLInputElement): Promise<void> {
+  const f = el.files?.[0];
+  el.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || typeof d !== 'object' || !d.budget || !d.goal) throw new Error();
+    S = normalize(d);
+    touch();
+    dataMsg = `Dataene er gjenopprettet fra ${f.name}.`;
+  } catch {
+    dataMsg = 'Filen er ikke en gyldig sikkerhetskopi fra denne siden.';
+  }
+  render();
+}
+
+async function importCsv(el: HTMLInputElement): Promise<void> {
+  const f = el.files?.[0];
+  el.value = '';
+  if (!f) return;
+  try {
+    S.tx = parseNordnetCsv(await f.arrayBuffer());
+    csvMsg = `${S.tx.length} transaksjoner lest inn fra ${f.name}.`;
+    touch();
+  } catch (err) {
+    csvMsg = 'Kunne ikke lese filen. ' + (err instanceof Error ? err.message : '');
+  }
+  render();
+}
+
+/* ---------- Oppstart ---------- */
+
+document.addEventListener('change', onChange);
+document.addEventListener('input', onInput);
+document.addEventListener('click', (e) => void onClick(e));
+document.addEventListener('keydown', (e) => {
+  const el = e.target as HTMLElement;
+  if (e.key === 'Enter' && el.id === 'sync-code') {
+    e.preventDefault();
+    document.querySelector<HTMLButtonElement>('[data-act="syncJoin"]')?.click();
+  } else if (e.key === 'Enter' && el instanceof HTMLInputElement && el.dataset.p) {
+    el.blur();
+  }
+});
+window.addEventListener('hashchange', () => {
+  if (ALIASES[location.hash.slice(1)]) return void (location.hash = ALIASES[location.hash.slice(1)]!);
+  render();
+  window.scrollTo(0, 0);
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+applyTheme();
+render();
+void sync.init();
